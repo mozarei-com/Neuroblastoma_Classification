@@ -1,33 +1,3 @@
-# import numpy as np
-# import pandas as pd
-
-# from nb_classification.settings.settings import BASE_DATA_DIR, RAW_DATA_TYPE, TARGET_VARIABLE 
-# from nb_classification.utils.file_utils import ensure_dir
-
-# ANALYSIS_DIR = BASE_DATA_DIR + '/analysis'
-
-# def save_value_counts_data(input_data: pd.DataFrame):
-#     value_counts_data = pd.DataFrame(index = input_data.columns)
-
-#     for col in input_data.columns:
-#         col_value_counts = input_data[col].value_counts(dropna = False)
-#         value_counts_data.loc[col, col_value_counts.index] = col_value_counts.values
-#     value_counts_data = value_counts_data[sorted(value_counts_data.columns)]
-#     value_counts_data.columns = ["NaN" if pd.isna(col_name) else int(col_name) \
-#                                  for col_name in value_counts_data.columns]
-#     value_counts_data.fillna(0, inplace = True)
-#     file_dir, _ = ensure_dir(ANALYSIS_DIR)
-#     value_counts_data.astype(int).to_csv(f'{file_dir}/{TARGET_VARIABLE}_value_counts.csv')
-
-# def save_value_pct_data(value_counts_data: pd.DataFrame):
-#     value_counts_data_path = f'{ANALYSIS_DIR}/{TARGET_VARIABLE}_value_counts.csv'
-#     value_counts_data = pd.read_csv(value_counts_data_path, index_col = 0)
-
-#     value_pct_data = value_counts_data.drop(columns = ["NaN"])
-#     value_pct_data = np.round(value_pct_data / value_pct_data.sum(axis = 1).values.reshape(-1, 1) * 100, 2)
-#     file_dir, _ = ensure_dir(ANALYSIS_DIR)
-#     value_pct_data.to_csv(f'{file_dir}/{TARGET_VARIABLE}_value_pcts.csv')
-
 from pathlib import Path
 from typing import Optional, Union
 import numpy as np
