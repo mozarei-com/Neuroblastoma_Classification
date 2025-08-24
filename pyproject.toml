@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "nb-classification"
+version = "0.1.0"
+description = "Neuroblastoma data preparation and classification"
+readme = "README.md"
+requires-python = ">=3.9"
+authors = [
+  { name = "Mohammad Zarei", email = "mrzarei14@gmail.com" }
+]
+
+dependencies = [
+  "numpy==2.3.2",
+  "pandas==2.3.2",
+  "matplotlib==3.10.5",
+  "seaborn==0.13.2",
+  "python-dotenv==1.1.1",
+  "openpyxl==3.1.5
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["nb_classification*"]
