@@ -1,8 +1,13 @@
 from __future__ import annotations
 from pathlib import Path
+import numpy as np
 import pandas as pd
 
-from nb_classification.settings.settings import BASE_DATA_DIR, RAW_DATA_TYPE, TARGET_VARIABLE
+from typing import List, Dict
+from sklearn.model_selection import train_test_split
+
+
+from nb_classification.settings.settings import BASE_DATA_DIR, RAW_DATA_TYPE, TARGET_VARIABLE, RANDOM_STATE
 
 def _resolved_stem(path: str | Path | None, base_dir: str | Path, target: str) -> Path:
     """Return a Path to the file stem (no extension)."""
@@ -29,3 +34,15 @@ def load_raw_data(
         raise ValueError(f"Unsupported data_type: {kind!r} (use 'csv' or 'excel')")
     df.columns = df.columns.str.strip()
     return df
+
+def split_data(input_data, test_size = 0.3, target_variable = TARGET_VARIABLE, 
+               random_state = RANDOM_STATE):
+
+    data = input_data.copy()
+
+    X = data.drop(columns = [target_variable], axis = 1)
+    y = data[target_variable]
+
+    return train_test_split(X, y, test_size = test_size, 
+                            random_state = random_state,
+                            stratify = y)
