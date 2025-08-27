@@ -7,7 +7,6 @@ from nb_classification.data_handler.data_preparation import load_raw_data, split
 from nb_classification.settings.settings import BASE_DATA_DIR, TARGET_VARIABLE, RANDOM_STATE
 
 from nb_classification.imputation.imputation_engine import ImputationEngine, EvalConfig
-from nb_classification.imputation.mice_imputer import MICEImputer
 from nb_classification.utils.file_utils import ensure_dir
 
 
@@ -44,7 +43,7 @@ def main():
 
     X_train, X_test, y_train, y_test = split_data(df)
     train = pd.concat([X_train, y_train], axis = 1)
-    data_sets = {'train': train , 'total': df}
+    data_sets = {'train': train, 'total': df}
 
     for set_name, set_data in data_sets.items():
         engine = ImputationEngine(set_data, var_types, output_dir=outdir, random_state=RANDOM_STATE)
