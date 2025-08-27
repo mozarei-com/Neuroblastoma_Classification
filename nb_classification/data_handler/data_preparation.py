@@ -35,7 +35,7 @@ def load_raw_data(
     df.columns = df.columns.str.strip()
     return df
 
-def split_data(input_data, test_size = 0.3, target_variable = TARGET_VARIABLE, 
+def split_data(input_data, test_size = 0.25, target_variable = TARGET_VARIABLE, 
                random_state = RANDOM_STATE):
 
     data = input_data.copy()

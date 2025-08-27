@@ -22,7 +22,7 @@ pcts_csv = save_csv(pcts, ANALYSIS_DIR / f"{TARGET_VARIABLE}_value_pcts.csv")
 
 FIGURE_DIR.mkdir(parents=True, exist_ok=True)
 save_heatmap_from_csv(
-    str(pcts_csv), str(FIGURE_DIR), "value_pct_plot.png",
+    str(pcts_csv), str(FIGURE_DIR), f"{TARGET_VARIABLE}_value_pct_plot.png",
     title=f"{TARGET_VARIABLE} Value Distribution Heatmap"
 )
 
