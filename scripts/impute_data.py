@@ -1,31 +1,50 @@
 import numpy as np
 import pandas as pd
-from nb_classification.imputation.mice_imputer import MICEImputer
+from pathlib import Path
 
 from nb_classification.utils.logging_setup import add_logger
 from nb_classification.data_handler.data_preparation import load_raw_data, split_data
-from nb_classification.settings.settings import BASE_DATA_DIR, TARGET_VARIABLE
+from nb_classification.settings.settings import BASE_DATA_DIR, TARGET_VARIABLE, RANDOM_STATE
+
+from nb_classification.imputation.imputation_engine import ImputationEngine, EvalConfig
+from nb_classification.imputation.mice_imputer import MICEImputer
+from nb_classification.utils.file_utils import ensure_dir
+
 
 logger = add_logger()
 
-raw_data = load_raw_data()
-X = raw_data.copy()
 
-nominal_vars = ['Primary Tumor Site', 'Stage', 'Metastasis Site', 'Surgical Margin']
-ordinal_vars = ['Age', 'Extent of Tumor Resection', 'Differentiation', 'Tumor Size', 'COG']
-imputation_methods = [
-    'rf' if col in nominal_vars
-    else 'rf' if col in ordinal_vars
-    else 'rf'
-    for col in X.columns
-]
+def main():
+    raw_data = load_raw_data()
+    df = raw_data.copy()
+    print(f"Total NAS: {df.isna().sum().sum()}")
+    IMPUTATION_DIR = BASE_DATA_DIR + f'/imputation/{TARGET_VARIABLE}'
+    ensure_dir(IMPUTATION_DIR)
 
+    imputation_methods = ['mice', 'knn']
 
+    nominal_vars = ['Primary Tumor Site', 'Stage', 'Metastasis Site', 'Surgical Margin']
+    ordinal_vars = ['Age', 'Extent of Tumor Resection', 'Differentiation', 'Tumor Size', 'COG']
+    var_types = [
+        'nominal' if col in nominal_vars
+        else 'ordinal' if col in ordinal_vars
+        else 'binary'
+        for col in df.columns
+    ]
+    outdir = Path(IMPUTATION_DIR); outdir.mkdir(exist_ok=True)
+    engine = ImputationEngine(df, var_types, output_dir=outdir, random_state=RANDOM_STATE)
 
-imp = MICEImputer(methods=imputation_methods, max_iter=8, random_state=7, k_pmm=5, verbose=1)
-X_imp = imp.fit_transform(X)
+    cfg = EvalConfig(n_iter=10, missing_rate=0.05, mechanism="mcar", random_state=RANDOM_STATE)
+    results = engine.evaluate_imputers(methods=("gower_knn","mice"), cfg=cfg, save_csv=True,
+                                       filename = f'{TARGET_VARIABLE}_imputation_eval.csv')
+    print("Evaluation results:\n", results.head())
 
-# ---- Checks ----
-assert not np.isnan(X_imp.values).any(), "Imputed data still contains NaNs!"
+    best, row = engine.best_imputer(metric="gower_mean", larger_is_better=False)
+    print("Best imputer:", best)
 
-logger.info("Data Imputation Completed.")
+    for method in imputation_methods:
+        imputed = engine.impute(method, save_csv=True, filename=f"{TARGET_VARIABLE}_imputed_{method}.csv")
+        logger.info(f"Imputed Dataset saved for {method}")
+
+if __name__ == "__main__":
+    main()

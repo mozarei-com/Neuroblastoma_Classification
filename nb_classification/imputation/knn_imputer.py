@@ -1,11 +1,12 @@
-# gower_knn_imputer.py
 from __future__ import annotations
 import logging
 from typing import Iterable, Optional, Sequence, Tuple
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
 
-logger = logging.getLogger(__name__)
+from nb_classification.settings.settings import RANDOM_STATE
+from nb_classification.utils.logging_setup import get_logger
+logger = get_logger()
 
 
 def _as_numpy(X) -> np.ndarray:
@@ -124,7 +125,7 @@ class GowerKNNImputer(BaseEstimator, TransformerMixin):
         weights: str = "distance",
         max_cat_unique: int = 20,
         verbose: int = 0,
-        random_state: Optional[int] = None,
+        random_state: Optional[int] = RANDOM_STATE,
     ):
         self.n_neighbors = n_neighbors
         self.cat_features = cat_features
@@ -133,7 +134,7 @@ class GowerKNNImputer(BaseEstimator, TransformerMixin):
         self.verbose = verbose
         self.random_state = random_state
 
-    # ----- sklearn API -----
+
     def fit(self, X, y=None):
         X = _as_numpy(X)
         self._cat_mask = _resolve_cat_mask(X, self.cat_features, self.max_cat_unique)

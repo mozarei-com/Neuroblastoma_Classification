@@ -1,5 +1,4 @@
 from __future__ import annotations
-import logging
 from typing import List, Optional, Union, Dict, Any
 
 import numpy as np
@@ -9,18 +8,11 @@ from sklearn.linear_model import LinearRegression, LogisticRegression, Ridge
 from sklearn.ensemble import RandomForestRegressor, RandomForestClassifier
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.utils import check_random_state
+from statsmodels.miscmodels.ordinal_model import OrderedModel
 
-try:
-    from statsmodels.miscmodels.ordinal_model import OrderedModel  # type: ignore
-except Exception:  # pragma: no cover
-    try:
-        from statsmodels.discrete.discrete_model import OrderedModel  # type: ignore
-    except Exception:  # pragma: no cover
-        OrderedModel = None  # type: ignore
-
-
-logger = logging.getLogger(__name__)
-logger.addHandler(logging.NullHandler())
+from nb_classification.settings.settings import RANDOM_STATE
+from nb_classification.utils.logging_setup import get_logger
+logger = get_logger()
 
 
 def _is_missing(col: np.ndarray) -> np.ndarray:
@@ -104,7 +96,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
         methods: List[Optional[str]],
         max_iter: int = 10,
         k_pmm: int = 5,
-        random_state: Optional[int] = None,
+        random_state: Optional[int] = RANDOM_STATE,
         verbose: int = 1,
     ):
         self.methods = [m or "" for m in methods]
@@ -113,7 +105,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
         self.random_state = random_state
         self.verbose = int(verbose)
 
-    # ======= Public API =======
+
     def fit(self, X: Union[np.ndarray, "pd.DataFrame"], y=None):  # type: ignore[name-defined]
         X_arr, cols = self._to_numpy(X)
         rng = check_random_state(self.random_state)
@@ -145,7 +137,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
     def fit_transform(self, X: Union[np.ndarray, "pd.DataFrame"], y=None):  # type: ignore[name-defined]
         return self.fit(X, y).transform(X)
 
-    # ======= Helpers: data handling =======
+
     def _to_numpy(self, X):
         import pandas as pd  # local import keeps dependency optional for users
         if isinstance(X, pd.DataFrame):
@@ -172,7 +164,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
                 Xc[mask, j] = fill
         return Xc
 
-    # ======= Core imputation steps (during fit) =======
+
     def _impute_column_inplace(self, X: np.ndarray, j: int, method: str, rng):
         mask_miss = _is_missing(X[:, j])
         if not np.any(mask_miss):
@@ -190,7 +182,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
         else:
             logger.warning(f"Unknown method '{method}' for column {j}; skipping.")
 
-    # ======= Model fitting after convergence =======
+
     def _fit_final_models(self, X: np.ndarray, rng) -> Dict[int, Dict[str, Any]]:
         models = {}
         for j, method in enumerate(self.methods):
@@ -218,7 +210,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
                 models[j] = {"method": "polr", "clf": polr}
         return models
 
-    # ======= Apply stored models during transform =======
+
     def _apply_model_impute(self, X: np.ndarray, j: int, model: Dict[str, Any], mask: np.ndarray, rng):
         Xmiss = _other_columns(X, j)[mask]
 
@@ -253,7 +245,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
             X[mask, j] = y
             return
 
-    # ======= Per-method imputations (during fit iterations) =======
+
     def _impute_pmm(self, X: np.ndarray, j: int, rng):
         y = X[:, j]
         mask_obs = ~np.isnan(y)
