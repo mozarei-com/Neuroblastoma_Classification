@@ -6,8 +6,10 @@ import pandas as pd
 from typing import List, Dict
 from sklearn.model_selection import train_test_split
 
+from nb_classification.settings.settings import BASE_DATA_DIR, RAW_DATA_TYPE, \
+    TARGET_VARIABLE, RANDOM_STATE
 
-from nb_classification.settings.settings import BASE_DATA_DIR, RAW_DATA_TYPE, TARGET_VARIABLE, RANDOM_STATE
+IMPUTATION_DIR = BASE_DATA_DIR + f'/imputation/{TARGET_VARIABLE}'
 
 def _resolved_stem(path: str | Path | None, base_dir: str | Path, target: str) -> Path:
     """Return a Path to the file stem (no extension)."""
@@ -46,3 +48,23 @@ def split_data(input_data, test_size = 0.25, target_variable = TARGET_VARIABLE,
     return train_test_split(X, y, test_size = test_size, 
                             random_state = random_state,
                             stratify = y)
+
+
+def load_imputed_data(imputation_method: str, target_variable: str = TARGET_VARIABLE):
+    
+    data_dict = {'train': {}, 'test': {}}
+
+    for set_name in data_dict.keys():
+        imp_set_name = 'train' if (set_name == 'train') else 'total'
+        imp_file_name = f"{target_variable}_{imp_set_name}_imputed_{imputation_method}.csv"
+        imputed_data = pd.read_csv(IMPUTATION_DIR + imp_file_name, index_col = 0)
+
+        if set_name == 'test':
+            _, X_test, _, y_test = split_data(imputed_data, 
+                                                          target_variable=target_variable)
+            imputed_data = pd.concat([X_test, y_test], axis = 1)
+
+        data_dict[set_name]['X'] = imputed_data.drop(columns = [target_variable])
+        data_dict[set_name]['y'] = imputed_data[target_variable]
+
+        return data_dict

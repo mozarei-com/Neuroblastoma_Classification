@@ -13,7 +13,7 @@ authors = [
 ]
 
 dependencies = [
-  "numpy==2.3.2",
+  "numpy==2.2.6",
   "pandas==2.3.2",
   "matplotlib==3.10.5",
   "seaborn==0.13.2",
@@ -21,7 +21,13 @@ dependencies = [
   "openpyxl==3.1.5",
   "scikit-learn==1.7.1",
   "statsmodels==0.14.5",
-  "imbalanced-learn=0.14.0"
+  "imbalanced-learn=0.14.0",
+  "xgboost==3.0.4",
+  "lightgbm==4.6.0",
+  "catboost==1.2.8",
+  "boruta==0.4.3",
+  "shap==0.48.0",
+  "tqdm==4.67.1"
 ]
 
 [tool.setuptools.packages.find]
