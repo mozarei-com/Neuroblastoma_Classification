@@ -16,13 +16,14 @@ logger = add_logger()
 def main():
     raw_data = load_raw_data()
     df = raw_data.copy()
+
     missing_rate = round(df.isna().sum().sum() / (df.shape[0] * df.shape[1]), 4)
     logger.info(f"Starting imputation workflow - Original data missing rate: {missing_rate}")
 
     IMPUTATION_DIR = BASE_DATA_DIR + f'/imputation/{TARGET_VARIABLE}'
     ensure_dir(IMPUTATION_DIR)
 
-    imputation_methods = ['MICE']
+    imputation_methods = ['MICE', 'KNN']
 
     nominal_vars = ['Primary Tumor Site', 'Stage', 'Metastasis Site', 'Surgical Margin']
     ordinal_vars = ['Age', 'Extent of Tumor Resection', 'Differentiation', 'Tumor Size', 'COG']

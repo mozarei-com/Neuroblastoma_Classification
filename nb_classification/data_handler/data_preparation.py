@@ -40,7 +40,18 @@ def load_raw_data(
     else:
         raise ValueError(f"Unsupported data_type: {kind!r} (use 'csv' or 'excel')")
     df.columns = df.columns.str.strip()
+    df = perform_contex_specific_preprocessing(df, target)
     return df
+
+
+def perform_contex_specific_preprocessing(input_data: pd.DataFrame, 
+                                          target_variable: str = TARGET_VARIABLE) -> pd.DataFrame:
+    data = input_data.copy()
+    if target_variable == 'Relapse':
+        data.drop(columns = ['Relapse Site'], inplace = True)
+    
+    return data
+
 
 def split_data(input_data, test_size = 0.25, target_variable = TARGET_VARIABLE, 
                random_state = RANDOM_STATE):
