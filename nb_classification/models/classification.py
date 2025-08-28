@@ -27,7 +27,7 @@ from sklearn.metrics import (
 )
 
 from nb_classification.data_handler.data_preparation import load_imputed_data, get_onehot_transformer
-from nb_classification.data_handler.balance_data import balance_data
+from nb_classification.data_handler.balance_data import balance_data_smotenc
 from nb_classification.utils.pipeline_tracking import RegistryBuffer, make_registry_entry, \
     load_registry, best_per_model, select_top_n_models
 from nb_classification.models.boruta_selectors import BorutaRFSelector, BorutaXGBSelector
@@ -391,9 +391,9 @@ class Classification:
 
             balancing_passthrough = True if (step_data['Balancing'] == 'passthrough') else False
             preprocessed_data['train']['X'], \
-            preprocessed_data['train']['y'] = balance_data(preprocessed_data['train']['X'],
-                                                           preprocessed_data['train']['y'],
-                                                           var_types, balancing_passthrough, random_state)
+            preprocessed_data['train']['y'] = balance_data_smotenc(preprocessed_data['train']['X'],
+                                                                   preprocessed_data['train']['y'],
+                                                                   var_types, balancing_passthrough, random_state)
 
             results, best_pipe, best_params, train_sets = Classification.evaluate_model(
                 preprocessed_data, step_data, target_variable, onehot_transformer, random_state)
