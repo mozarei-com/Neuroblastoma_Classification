@@ -29,14 +29,18 @@ def balance_data(
     X_train: Union[pd.DataFrame, np.ndarray],
     y_train: Union[pd.Series, np.ndarray, Sequence],
     var_types: Sequence[str],
-    random_state: Optional[int] = None,
+    passthrough: bool = False,
+    random_state: Optional[int] = RANDOM_STATE,
 ) -> Tuple[Union[pd.DataFrame, np.ndarray], Union[pd.Series, np.ndarray]]:
     """
     Balance the training set using SMOTENC; preserves pandas types when possible.
     Treats 'nominal', 'binary', and 'ordinal' as categorical for SMOTENC.
     """
+    if passthrough:
+        return X_train, y_train
     n_features = X_train.shape[1] if hasattr(X_train, "shape") else len(X_train[0])
     if len(var_types) != n_features:
+        logger.info(f"Balancing: n_features: {n_features}, n_var_types: {len(var_types)}")
         raise ValueError("var_types length must match number of features.")
 
     is_df = isinstance(X_train, pd.DataFrame)

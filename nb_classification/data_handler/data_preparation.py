@@ -5,9 +5,14 @@ import pandas as pd
 
 from typing import List, Dict
 from sklearn.model_selection import train_test_split
+from sklearn.preprocessing import OneHotEncoder
+from sklearn.compose import ColumnTransformer
 
 from nb_classification.settings.settings import BASE_DATA_DIR, RAW_DATA_TYPE, \
     TARGET_VARIABLE, RANDOM_STATE
+from nb_classification.utils.logging_setup import get_logger
+logger = get_logger()
+
 
 IMPUTATION_DIR = BASE_DATA_DIR + f'/imputation/{TARGET_VARIABLE}'
 
@@ -55,16 +60,32 @@ def load_imputed_data(imputation_method: str, target_variable: str = TARGET_VARI
     data_dict = {'train': {}, 'test': {}}
 
     for set_name in data_dict.keys():
-        imp_set_name = 'train' if (set_name == 'train') else 'total'
-        imp_file_name = f"{target_variable}_{imp_set_name}_imputed_{imputation_method}.csv"
-        imputed_data = pd.read_csv(IMPUTATION_DIR + imp_file_name, index_col = 0)
+        imp_file_name = f"{target_variable}_{set_name}_imputed_{imputation_method}.csv"
+        imputed_data = pd.read_csv(f"{IMPUTATION_DIR}/{imp_file_name}")
 
         if set_name == 'test':
             _, X_test, _, y_test = split_data(imputed_data, 
-                                                          target_variable=target_variable)
+                                              target_variable=target_variable)
             imputed_data = pd.concat([X_test, y_test], axis = 1)
-
+        logger.info(f"Imputed data for {TARGET_VARIABLE} - {imputation_method} - {set_name} loaded with shape {imputed_data.shape}")
         data_dict[set_name]['X'] = imputed_data.drop(columns = [target_variable])
         data_dict[set_name]['y'] = imputed_data[target_variable]
 
-        return data_dict
+    return data_dict
+
+
+def get_onehot_transformer(var_types: List[str], passthrough: False):
+    if not passthrough:
+        nominal_vars_idx = [idx for idx, var in enumerate(var_types) if (var.lower() == 'nominal')]
+        onehot_transformer = ColumnTransformer(
+        transformers=[
+            ("cat", OneHotEncoder(handle_unknown="ignore", 
+                                  sparse_output=False), 
+                                  nominal_vars_idx)
+        ],
+        remainder="passthrough",
+        verbose_feature_names_out=False,
+    )
+    else:
+        onehot_transformer = "passthrough"
+    return onehot_transformer

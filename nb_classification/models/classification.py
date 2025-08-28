@@ -16,6 +16,7 @@ from xgboost import XGBClassifier
 from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
 from sklearn.neural_network import MLPClassifier
+from sklearn.ensemble import VotingClassifier, StackingClassifier
 from sklearn.model_selection import train_test_split, GridSearchCV
 from sklearn.feature_selection import SequentialFeatureSelector, \
     SelectFromModel, SelectKBest, chi2, mutual_info_classif
@@ -24,15 +25,19 @@ from sklearn.metrics import (
     confusion_matrix, accuracy_score, recall_score, precision_score,
     f1_score, roc_auc_score, make_scorer
 )
-from sklearn.ensemble import VotingClassifier, StackingClassifier
 
-from nb_classification.data_handler.data_preparation import load_imputed_data
+from nb_classification.data_handler.data_preparation import load_imputed_data, get_onehot_transformer
+from nb_classification.data_handler.balance_data import balance_data
 from nb_classification.utils.pipeline_tracking import RegistryBuffer, make_registry_entry, \
     load_registry, best_per_model, select_top_n_models
 from nb_classification.models.boruta_selectors import BorutaRFSelector, BorutaXGBSelector
-from nb_classification.explain.shap_tools import explain_pipeline
+# from nb_classification.explain.shap_tools import explain_pipeline
 
 from nb_classification.settings.settings import BASE_DATA_DIR, TARGET_VARIABLE, RANDOM_STATE
+from nb_classification.utils.file_utils import ensure_dir
+from nb_classification.utils.datetime_utils import now
+from nb_classification.utils.logging_setup import get_logger
+logger = get_logger()
 
 
 class Classification:
@@ -181,10 +186,12 @@ class Classification:
     @staticmethod
     def build_model_pipeline(model_name: str, 
                              feature_selection_method: str, 
+                             onehot_transformer: Any,
                              estimators: List[str] = None,
                              tuned_params: Dict[str, Any] = None,
                              final_estimator: str = None,
                              random_state: int = RANDOM_STATE):
+
         if not model_name in [Models.VHE, Models.SHE]:
             classifier_model = Classification.get_base_model(model_name, random_state)
         else:
@@ -195,28 +202,25 @@ class Classification:
                 estimators=ensemble_estimators, 
                 final_estimator=final_estimator, 
                 random_state=random_state)
-
-        if feature_selection_method == Selectors.PASSTHROUGH:
-            model_pipeline = Pipeline([
-                ('classifier', classifier_model)
-            ])
-        else:
-            feature_selection_model = Classification.get_feature_selector(
+            
+        feature_selection_model = Classification.get_feature_selector(
                 feature_selection_method=feature_selection_method,
                 n_features_to_select=10,
                 backward_classifer=classifier_model,
-                random_state=random_state
-            )
-            model_pipeline = Pipeline([
+                random_state=random_state)
+        
+        model_pipeline = Pipeline([
+                ('onehot_transformer', onehot_transformer),
                 ('feature_selection', feature_selection_model),
-                ('classifier', classifier_model)
-            ])
+                ('classifier', classifier_model)])
+
         return model_pipeline
 
     
     @staticmethod
     def build_cross_validation_pipeline(model_name: str, 
                                         feature_selection_method: str, 
+                                        onehot_transformer: Any,
                                         estimators: List[str] = None,
                                         tuned_params: Dict[str, Any] = None,
                                         final_estimator: str = None,
@@ -224,6 +228,7 @@ class Classification:
         model_pipeline = Classification.build_model_pipeline(
             model_name=model_name,
             feature_selection_method=feature_selection_method,
+            onehot_transformer=onehot_transformer,
             estimators=estimators,
             tuned_params=tuned_params,
             final_estimator=final_estimator,
@@ -285,7 +290,7 @@ class Classification:
         evaluation_results = {}
 
         for set_name, set_data in data_dict.items():
-
+            
             X, y = set_data.values()
 
             results = Classification.calculate_metrics(model_pipeline, X, y)
@@ -312,31 +317,26 @@ class Classification:
     
 
     @staticmethod
-    def save_evaluation_results(evaluation_results_dict, target_variable):
+    def save_evaluation_results(evaluation_results_dict, target_variable: str = TARGET_VARIABLE):
 
         for set_name, set_data in evaluation_results_dict.items():
             set_data.sort_values('Average Score', ascending = False, inplace = True)
             file_name = f'{target_variable}_{set_name}'
             datetime_str = str(now()).replace(':', '_')
-            set_data.to_csv(BASE_DATA_DIR + f'/results/classification/{file_name}.csv', index = True)
-            set_data.to_csv(BASE_DATA_DIR + f"/archive/classification/{target_variable}/{file_name}_{datetime_str}.csv", index = True)
+            results_dir = BASE_DATA_DIR + f'/results/classification/{target_variable}'
+            archive_dir = BASE_DATA_DIR + f'/archive/classification/{target_variable}'
+            ensure_dir(results_dir)
+            ensure_dir(archive_dir)
+            set_data.to_csv(results_dir + f'/{file_name}.csv', index = True)
+            set_data.to_csv(archive_dir + f"/{file_name}_{datetime_str}.csv", index = True)
 
 
     @staticmethod
     def evaluate_model(preprocessed_data: pd.DataFrame, 
                        step_data: pd.Series, target_variable: str, 
-                       random_state: int):
+                       onehot_transformer: Any, random_state: int):
         model_name = step_data['Model']
 
-        # 1. Split data
-        data_dict = split_data(
-                preprocessed_data, target_variable, random_state=random_state)
-
-        # 2. Balance training data
-        balanced_data_dict = balance_data(
-                data_dict, step_data['Balancing'], random_state=random_state)
-
-        # 3. Build a cross-validation pipeline
         if model_name in [Models.VHE, Models.SHE]:
             registry_entries = load_registry(BASE_DATA_DIR + f"/classification/{target_variable}_model_registry.jsonl")
             best = best_per_model(registry_entries, set_name='test', metric="Average Score")
@@ -347,16 +347,15 @@ class Classification:
         cv_pipeline = Classification.build_cross_validation_pipeline(
                 model_name=step_data['Model'],
                 feature_selection_method=step_data['Feature Selection'],
+                onehot_transformer=onehot_transformer,
                 estimators=estimators,
                 tuned_params=tuned_params,
                 random_state=random_state)
 
-        # 4. Find the best model using cross-validation
-        train_sets = balanced_data_dict['train']
+        train_sets = preprocessed_data['train']
         best_pipeline, best_params = Classification.get_cv_best_model(train_sets, cv_pipeline)
 
-        # 5. Evaluate on train and test
-        results = Classification.calculate_metrics_multi_sets(best_pipeline, data_dict)
+        results = Classification.calculate_metrics_multi_sets(best_pipeline, preprocessed_data)
         return results, best_pipeline, best_params, train_sets
 
 
@@ -366,8 +365,8 @@ class Classification:
         balancing_methods: List[str],
         feature_selection_methods: List[str],
         model_list: List[str],
-        target_variable: str,
-        nominal_variables: List[str],
+        var_types: List[str],
+        target_variable: str = TARGET_VARIABLE,
         shap_explain: bool = False,
         random_state: int = RANDOM_STATE):
 
@@ -385,14 +384,20 @@ class Classification:
                 f"{step_data['Model']}, {step_data['Imputation']}, {step_data['Balancing']}, {step_data['Feature Selection']}")
 
             preprocessed_data = load_imputed_data(step_data['Imputation'], target_variable)
+
             # A placeholder for skipping the encoding step for some models
-            if not step_data['Model'] in []:
-                preprocessed_data, encoders, feature_maps = encode_nominal_vars(preprocessed_data, nominal_variables)
+            onehot_passthrough = True if (step_data['Model'] in []) else False
+            onehot_transformer = get_onehot_transformer(var_types, onehot_passthrough)
+
+            balancing_passthrough = True if (step_data['Balancing'] == 'passthrough') else False
+            preprocessed_data['train']['X'], \
+            preprocessed_data['train']['y'] = balance_data(preprocessed_data['train']['X'],
+                                                           preprocessed_data['train']['y'],
+                                                           var_types, balancing_passthrough, random_state)
 
             results, best_pipe, best_params, train_sets = Classification.evaluate_model(
-                preprocessed_data, step_data, target_variable, random_state)
+                preprocessed_data, step_data, target_variable, onehot_transformer, random_state)
             
-            data_for_shap = split_data(preprocessed_data, target_variable, random_state=random_state)
             meta = {
                 "target": target_variable,
                 "imputation": step_data['Imputation'],
@@ -402,8 +407,8 @@ class Classification:
                 "random_state": random_state,
                 "timestamp": str(now())
             }
-            if shap_explain:
-                explain_pipeline(best_pipe, data_for_shap, meta, top_k=20, max_bg=200)
+            # if shap_explain:
+            #     explain_pipeline(best_pipe, preprocessed_data, meta, top_k=20, max_bg=200)
 
             evaluation_results['train'].loc[idx, results['train'].index] = results['train'].values
             evaluation_results['test'].loc[idx, results['test'].index] = results['test'].values

@@ -55,7 +55,7 @@ def add_logger(
         _ensure_dir(logs_path)
         log_file = logs_path / "events.log"
 
-    fmt = "%(asctime)s %(levelname)s %(name)s %(module)s:%(lineno)d - %(message)s"
+    fmt = "%(asctime)s %(levelname)s %(module)s:%(lineno)d - %(message)s"
     formatter = logging.Formatter(fmt)
 
     # Always add stream handler once

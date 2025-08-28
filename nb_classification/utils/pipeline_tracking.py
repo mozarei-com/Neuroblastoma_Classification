@@ -13,16 +13,44 @@ def to_nested_params(best_params: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
             if step in out: out[step][p] = v
     return out
 
+def _encoded_feature_names(pipeline, raw_names: List[str]) -> List[str]:
+    """Return feature names after the one-hot/column transformer step.
+    Falls back to raw names if unavailable."""
+    enc = pipeline.named_steps.get("onehot_transformer")
+    if enc is not None and hasattr(enc, "get_feature_names_out"):
+        try:
+            return list(enc.get_feature_names_out())
+        except Exception:
+            pass
+    return list(raw_names)
+
 def get_selected_features(pipeline, feature_names: List[str]) -> List[str]:
+    """Map selector mask to *encoded* feature names to avoid shape mismatches."""
     sel = pipeline.named_steps.get("feature_selection", "passthrough")
-    if sel == "passthrough" or sel is None: return list(feature_names)
+    enc_names = _encoded_feature_names(pipeline, feature_names)
+
+    # No selection: return all encoded names
+    if sel == "passthrough" or sel is None:
+        return enc_names
+
+    # Common case: selectors with boolean support mask
     if hasattr(sel, "get_support"):
-        names = getattr(sel, "feature_names_in_", feature_names)
-        mask = sel.get_support()
-        return list(np.array(names)[mask])
-    if hasattr(sel, "selected_features_"): return list(sel.selected_features_)
-    try: return list(sel.get_feature_names_out())
-    except: return list(feature_names)
+        mask = np.asarray(sel.get_support()).astype(bool)
+        # Prefer mapping against encoded names
+        if mask.shape[0] == len(enc_names):
+            return list(np.array(enc_names)[mask])
+        # Fallback: try selector's own names if lengths match
+        names_attr = getattr(sel, "feature_names_in_", None)
+        if names_attr is not None and len(names_attr) == mask.shape[0]:
+            return list(np.array(names_attr)[mask])
+
+    # Other selector interfaces
+    if hasattr(sel, "selected_features_"):
+        return list(sel.selected_features_)
+    try:
+        return list(sel.get_feature_names_out())
+    except Exception:
+        return enc_names
 
 def _linear_importance(clf) -> np.ndarray:
     coef = getattr(clf, "coef_", None)
@@ -31,14 +59,26 @@ def _linear_importance(clf) -> np.ndarray:
     return arr.mean(axis=0)
 
 def compute_feature_scores(pipeline, X: pd.DataFrame, y: pd.Series, sel_feats: List[str]) -> List[Tuple[str, float]]:
+    """Compute importance/MI on the *transformed & selected* design matrix."""
     clf = pipeline.named_steps["classifier"]
-    Xs = X[sel_feats]
+    enc = pipeline.named_steps.get("onehot_transformer")
+    Xt = enc.transform(X) if enc is not None else (X.to_numpy() if hasattr(X, 'to_numpy') else np.asarray(X))
+
+    sel = pipeline.named_steps.get("feature_selection", "passthrough")
+    if sel != "passthrough" and sel is not None and hasattr(sel, "get_support"):
+        mask = np.asarray(sel.get_support()).astype(bool)
+        Xt = Xt[:, mask]
+
     if hasattr(clf, "feature_importances_"):
         scores = np.asarray(clf.feature_importances_)
     else:
         lin = _linear_importance(clf)
-        scores = lin if lin is not None else mutual_info_classif(Xs, y, discrete_features='auto')
-    return sorted([(f, float(s)) for f, s in zip(sel_feats, scores)], key=lambda x: x[1], reverse=True)
+        scores = lin if lin is not None else mutual_info_classif(Xt, y, discrete_features='auto')
+
+    # Safe alignment
+    m = min(len(sel_feats), len(scores))
+    pairs = [(sel_feats[i], float(scores[i])) for i in range(m)]
+    return sorted(pairs, key=lambda x: x[1], reverse=True)
 
 def make_registry_entry(meta: Dict[str, Any], pipeline, X_train: pd.DataFrame,
                         y_train: pd.Series, best_params: Dict[str, Any],
@@ -73,7 +113,6 @@ def load_registry(jsonl_path: str) -> List[Dict[str, Any]]:
 
 def best_per_model(entries: List[dict], set_name="test", metric="Average Score") -> List[dict]:
     best = {}
-
     for e in entries:
         m = e["meta"]["model"]
         s = e.get("metrics", {}).get(set_name, {}).get(metric)
@@ -81,7 +120,7 @@ def best_per_model(entries: List[dict], set_name="test", metric="Average Score")
         if m not in best or s > best[m][0]: best[m] = (s, e)
     return [b[1] for b in best.values()]
 
-def select_top_n_models(best: List[dict], n: int, metric = "Average Score") -> Tuple[List[dict], str, str]:
+def select_top_n_models(best: List[dict], n: int, metric = "Average Score") -> Tuple[List[dict], Dict[str, Any]]:
     best_sorted = sorted(best, key=lambda e: e["metrics"]["test"][metric], reverse=True)
     take = best_sorted[:max(1, n)]
     top_models = [e["meta"]["model"] for e in take]

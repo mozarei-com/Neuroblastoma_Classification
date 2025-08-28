@@ -16,10 +16,13 @@ logger = add_logger()
 def main():
     raw_data = load_raw_data()
     df = raw_data.copy()
+    missing_rate = round(df.isna().sum().sum() / (df.shape[0] * df.shape[1]), 4)
+    logger.info(f"Starting imputation workflow - Original data missing rate: {missing_rate}")
+
     IMPUTATION_DIR = BASE_DATA_DIR + f'/imputation/{TARGET_VARIABLE}'
     ensure_dir(IMPUTATION_DIR)
 
-    imputation_methods = ['mice', 'knn']
+    imputation_methods = ['MICE']
 
     nominal_vars = ['Primary Tumor Site', 'Stage', 'Metastasis Site', 'Surgical Margin']
     ordinal_vars = ['Age', 'Extent of Tumor Resection', 'Differentiation', 'Tumor Size', 'COG']
@@ -33,7 +36,7 @@ def main():
     outdir = Path(IMPUTATION_DIR); outdir.mkdir(exist_ok=True)
     engine = ImputationEngine(df, var_types, output_dir=outdir, random_state=RANDOM_STATE)
 
-    cfg = EvalConfig(n_iter=10, missing_rate=0.05, mechanism="mcar", random_state=RANDOM_STATE)
+    cfg = EvalConfig(n_iter=10, missing_rate=0.1, mechanism="mcar", random_state=RANDOM_STATE)
     results = engine.evaluate_imputers(methods=("gower_knn","mice"), cfg=cfg, save_csv=True,
                                         filename = f'{TARGET_VARIABLE}_imputation_eval.csv')
     print("Evaluation results:\n", results.head())
@@ -43,7 +46,10 @@ def main():
 
     X_train, X_test, y_train, y_test = split_data(df)
     train = pd.concat([X_train, y_train], axis = 1)
-    data_sets = {'train': train, 'total': df}
+
+    # The imputed dataset for test is the whole dataset
+    # The test dataset will be extracted from it later
+    data_sets = {'train': train, 'test': df}
 
     for set_name, set_data in data_sets.items():
         engine = ImputationEngine(set_data, var_types, output_dir=outdir, random_state=RANDOM_STATE)
@@ -52,6 +58,8 @@ def main():
                                     filename=f"{TARGET_VARIABLE}_{set_name}_imputed_{method}.csv")
             assert not np.isnan(imputed.values).any()
             logger.info(f"Imputed Dataset saved for data set: {set_name} with method: {method}")
+
+    logger.info("Imputation workflow finished successfully.")
 
 if __name__ == "__main__":
     main()
