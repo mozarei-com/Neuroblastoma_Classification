@@ -33,6 +33,9 @@ def _from_numpy_dfaware(arr: np.ndarray, meta: Dict):
 def _cat_mask_from_var_types(var_types: List[str]) -> np.ndarray:
     return np.array([t in ("nominal", "binary") for t in var_types], dtype=bool)
 
+def _ordinal_mask_from_types(var_types: list[str]) -> np.ndarray:
+    return np.array([t == "ordinal" for t in var_types], dtype=bool)
+
 
 def _mice_methods_from_types(var_types: List[str]) -> List[str]:
     map_ = {"numeric": "pmm", "nominal": "polyreg", "binary": "logreg", "ordinal": "rf"}
@@ -67,11 +70,11 @@ class ImputationEngine:
         self.eval_results_path_: Optional[str] = None
         logger.info("ImputationEngine initialized with shape=%s", self.X.shape)
 
-
     def _build_imputer(self, method: str, **kwargs):
-        if method.lower() in {"knn", "gower_knn", "gower"}:
+        if method.lower() in {"knn","gower_knn","gower"}:
             cat_mask = _cat_mask_from_var_types(self.var_types)
-            return GowerKNNImputer(cat_features=cat_mask, **kwargs)
+            ord_mask = _ordinal_mask_from_types(self.var_types)
+            return GowerKNNImputer(cat_features=cat_mask, ordinal_features=ord_mask, **kwargs)
         if method.lower() == "mice":
             methods = _mice_methods_from_types(self.var_types)
             return MICEImputer(methods=methods, **kwargs)
