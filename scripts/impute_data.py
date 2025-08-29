@@ -14,16 +14,21 @@ logger = add_logger()
 
 
 def main():
+    imputation_methods = ['MICE', 'KNN']
     raw_data = load_raw_data()
     df = raw_data.copy()
+    data = df.copy()
 
-    missing_rate = round(df.isna().sum().sum() / (df.shape[0] * df.shape[1]), 4)
+    # Special Indices
+    if TARGET_VARIABLE == 'Survival Status':
+        special_indices = [23, 90, 93, 119, 121, 123, 124, 133, 135, 147, 153, 157, 159]
+        data.loc[special_indices, TARGET_VARIABLE] = np.nan
+
+    missing_rate = round(data.isna().sum().sum() / (data.shape[0] * data.shape[1]), 4)
     logger.info(f"Starting imputation workflow - Original data missing rate: {missing_rate}")
 
     IMPUTATION_DIR = BASE_DATA_DIR + f'/imputation/{TARGET_VARIABLE}'
     ensure_dir(IMPUTATION_DIR)
-
-    imputation_methods = ['MICE', 'KNN']
 
     nominal_vars = ['Primary Tumor Site', 'Stage', 'Metastasis Site', 'Surgical Margin']
     ordinal_vars = ['Age', 'Extent of Tumor Resection', 'Differentiation', 'Tumor Size', 'COG']
@@ -31,14 +36,14 @@ def main():
         'nominal' if col in nominal_vars
         else 'ordinal' if col in ordinal_vars
         else 'binary'
-        for col in df.columns
+        for col in data.columns
     ]
 
     outdir = Path(IMPUTATION_DIR); outdir.mkdir(exist_ok=True)
-    engine = ImputationEngine(df, var_types, output_dir=outdir, random_state=RANDOM_STATE)
+    engine = ImputationEngine(data, var_types, output_dir=outdir, random_state=RANDOM_STATE)
 
     cfg = EvalConfig(n_iter=10, missing_rate=0.1, mechanism="mcar", random_state=RANDOM_STATE)
-    results = engine.evaluate_imputers(methods=("gower_knn","mice"), cfg=cfg, save_csv=True,
+    results = engine.evaluate_imputers(methods=imputation_methods, cfg=cfg, save_csv=True,
                                         filename = f'{TARGET_VARIABLE}_imputation_eval.csv')
     print("Evaluation results:\n", results.head())
 
