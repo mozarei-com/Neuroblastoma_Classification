@@ -107,25 +107,55 @@ def _mechanism_monotone(x, eligible, missing_rate, rng):
     mask &= eligible
     return _top_up_to_rate(mask, eligible, missing_rate, rng)
 
-def create_missing_pattern(original_data, missing_rate: float = 0.2, mechanism: str = "mcar", random_state: Optional[int] = None, **kwargs):
+def _mask_stratified(x: np.ndarray, eligible: np.ndarray, var_types, missing_rate, rng, min_per_class: int = 1):
+    n, p = x.shape
+    mask = np.zeros((n, p), dtype=bool)
+    for j, t in enumerate(var_types or []):
+        col_elig = np.flatnonzero(eligible[:, j])
+        if not col_elig.size: continue
+        k = int(round(missing_rate * col_elig.size))
+        if k <= 0: continue
+        if t in {"nominal", "binary", "ordinal"}:
+            vals = x[col_elig, j]
+            classes = np.unique(vals)
+            chosen = []
+            for c in classes:
+                idx = col_elig[vals == c]
+                rng.shuffle(idx); chosen.extend(list(idx[:min_per_class]))
+            chosen = list(dict.fromkeys(chosen))
+            remain = [i for i in col_elig if i not in chosen]
+            rng.shuffle(remain)
+            chosen = np.array((chosen + remain)[:k], dtype=int)
+        else:
+            chosen = rng.choice(col_elig, size=k, replace=False)
+        mask[chosen, j] = True
+    return mask
+
+def create_missing_pattern(original_data, missing_rate: float = 0.2, mechanism: str = "mcar",
+                           random_state: Optional[int] = None,
+                           var_types: Optional[List[str]] = None,
+                           stratify_categorical: bool = True,
+                           min_per_class: int = 1, **kwargs):
     x, meta = _to_numpy_dfaware(original_data)
     _validate_inputs_missing(x, missing_rate, mechanism)
     rng = np.random.default_rng(random_state)
     eligible = _available_mask(x)
     if missing_rate == 0.0:
         return _from_numpy_dfaware(x.copy(), meta), np.zeros_like(x, dtype=bool)
-    mask = {
-        "mcar": lambda: _mechanism_mcar(x, eligible, missing_rate, rng),
-        "mar": lambda: _mechanism_mar(x, eligible, missing_rate, rng, **{k: kwargs[k] for k in ["k_pred"] if k in kwargs}),
-        "mnar": lambda: _mechanism_mnar(x, eligible, missing_rate, rng),
-        "block": lambda: _mechanism_block(x, eligible, missing_rate, rng, **{k: kwargs[k] for k in ["row_frac","col_frac"] if k in kwargs}),
-        "monotone": lambda: _mechanism_monotone(x, eligible, missing_rate, rng),
-    }[mechanism]()
+    if mechanism == "mcar" and stratify_categorical and var_types is not None:
+        mask = _mask_stratified(x, eligible, var_types, missing_rate, rng, min_per_class)
+    else:
+        mask = {
+            "mcar": lambda: _mechanism_mcar(x, eligible, missing_rate, rng),
+            "mar": lambda: _mechanism_mar(x, eligible, missing_rate, rng, **{k: kwargs[k] for k in ["k_pred"] if k in kwargs}),
+            "mnar": lambda: _mechanism_mnar(x, eligible, missing_rate, rng),
+            "block": lambda: _mechanism_block(x, eligible, missing_rate, rng, **{k: kwargs[k] for k in ["row_frac","col_frac"] if k in kwargs}),
+            "monotone": lambda: _mechanism_monotone(x, eligible, missing_rate, rng),
+        }[mechanism]()
     x_missing = x.copy().astype(float); x_missing[mask] = np.nan
     created = int(mask.sum()); total_eligible = int(eligible.sum())
     logger.info("Mechanism=%s rate=%.3f → masked %d/%d (%.2f%%)", mechanism, missing_rate, created, total_eligible, 100*created/max(1,total_eligible))
     return _from_numpy_dfaware(x_missing, meta), mask
-
 
 def _to_numpy_array(x) -> np.ndarray:
     if isinstance(x, pd.DataFrame): return x.values
