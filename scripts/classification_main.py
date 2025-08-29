@@ -8,7 +8,7 @@ raw_data = load_raw_data()
 logger.info(f"Starting Classification Workflow for {TARGET_VARIABLE} with shape: {raw_data.shape}")
 df = raw_data.copy()
 train = df.drop(columns = [TARGET_VARIABLE])
-imputation_methods = ['knn', 'mice']
+imputation_methods = ['MICE', 'KNN']
 balancing_methods = ['SMOTENC', 'passthrough']
 feature_selection_methods = [Selectors.LASSO, Selectors.CHI2, Selectors.MI, Selectors.PASSTHROUGH]
 # model_list = [Models.CART, Models.LR, Models.RF, Models.KNN, Models.GNB,
