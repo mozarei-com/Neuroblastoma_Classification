@@ -205,23 +205,57 @@ def _gower_cellwise_mean(orig: np.ndarray, imp: np.ndarray, mask: np.ndarray, va
     vals = dist[mask]
     return float(vals.mean()) if vals.size else np.nan
 
-def _compute_cellwise_metrics(orig: np.ndarray, imp: np.ndarray, mask: np.ndarray, var_types: List[str]) -> Dict[str, Optional[float]]:
+def _compute_cellwise_metrics(orig: np.ndarray, imp: np.ndarray, 
+                                    mask: np.ndarray, var_types: List[str]) -> Dict[str, Optional[float]]:
+    """
+    Compute cellwise metrics with proper handling of single-class predictions.
+    """
     rmse_list, mae_list, acc_list, f1_list, mcc_list, kappa_list = [], [], [], [], [], []
+    
     for j, t in enumerate(var_types):
         y_true, y_pred = _masked_values(orig, imp, mask, j)
+        
         if t == "numeric":
             if y_true.size:
-                rmse_list.append(float(np.sqrt(mean_squared_error(y_true.astype(float), y_pred.astype(float)))))
-                mae_list.append(float(mean_absolute_error(y_true.astype(float), y_pred.astype(float))))
+                rmse_list.append(float(np.sqrt(mean_squared_error(
+                    y_true.astype(float), y_pred.astype(float)))))
+                mae_list.append(float(mean_absolute_error(
+                    y_true.astype(float), y_pred.astype(float))))
         else:
             if y_true.size:
+                all_classes = np.unique(orig[~np.isnan(orig[:, j]), j])
                 acc_list.append(float(accuracy_score(y_true, y_pred)))
-                f1_list.append(float(f1_score(y_true, y_pred, average="macro", zero_division=0)))
-                mcc_list.append(float(matthews_corrcoef(y_true, y_pred)))
+                try:
+                    f1 = f1_score(y_true, y_pred, 
+                                 labels=all_classes,
+                                 average="macro", 
+                                 zero_division=0)
+                    f1_list.append(float(f1))
+                except:
+                    f1_list.append(0.0)
+                
+                if len(np.unique(y_true)) > 1 or len(np.unique(y_pred)) > 1:
+                    mcc_list.append(float(matthews_corrcoef(y_true, y_pred)))
+                else:
+                    mcc_list.append(1.0 if np.all(y_true == y_pred) else 0.0)
+                
                 if t == "ordinal":
-                    kappa_list.append(float(cohen_kappa_score(y_true, y_pred, weights="quadratic")))
-    return {"rmse": _safe_mean(rmse_list), "mae": _safe_mean(mae_list), "accuracy": _safe_mean(acc_list),
-            "f1_macro": _safe_mean(f1_list), "mcc": _safe_mean(mcc_list), "cohen_kappa": _safe_mean(kappa_list)}
+                    try:
+                        kappa = cohen_kappa_score(y_true, y_pred, 
+                                                 weights="quadratic",
+                                                 labels=all_classes)
+                        kappa_list.append(float(kappa))
+                    except:
+                        kappa_list.append(0.0)
+    
+    return {
+        "rmse": _safe_mean(rmse_list), 
+        "mae": _safe_mean(mae_list), 
+        "accuracy": _safe_mean(acc_list),
+        "f1_macro": _safe_mean(f1_list), 
+        "mcc": _safe_mean(mcc_list), 
+        "cohen_kappa": _safe_mean(kappa_list)
+    }
 
 def _compute_distribution_metrics(orig: np.ndarray, imp: np.ndarray, mask: np.ndarray, var_types: List[str]) -> Dict[str, Optional[float]]:
     ks_list, wd_list, tv_list = [], [], []
