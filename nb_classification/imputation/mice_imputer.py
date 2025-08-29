@@ -122,6 +122,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
         self.models_ = self._fit_final_models(X_work, rng)
         return self
 
+
     def transform(self, X: Union[np.ndarray, "pd.DataFrame" ]):  # type: ignore[name-defined]
         check_is_fitted(self, attributes=["models_", "columns_"])
         X_arr, cols = self._to_numpy(X)
@@ -134,6 +135,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
             self._apply_model_impute(X_imputed, j, model, mask, rng)
         return self._restore_type(X, X_imputed, cols)
 
+
     def fit_transform(self, X: Union[np.ndarray, "pd.DataFrame"], y=None):  # type: ignore[name-defined]
         return self.fit(X, y).transform(X)
 
@@ -144,6 +146,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
             return X.to_numpy(dtype=float), list(X.columns)
         return np.asarray(X, dtype=float), [f"col_{i}" for i in range(np.asarray(X).shape[1])]
 
+
     def _restore_type(self, X_in, X_np: np.ndarray, cols: List[str]):
         try:
             import pandas as pd
@@ -152,6 +155,7 @@ class MICEImputer(BaseEstimator, TransformerMixin):
             return pd.DataFrame(X_np, columns=cols)
         except Exception:
             return X_np
+
 
     def _init_complete(self, X: np.ndarray) -> np.ndarray:
         Xc = X.copy()
@@ -268,53 +272,46 @@ class MICEImputer(BaseEstimator, TransformerMixin):
             donors[i] = rng.choice(y_obs[idx])
         return donors
 
+
     def _fit_rf_model(self, Xtr: np.ndarray, ytr: np.ndarray) -> Dict[str, Any]:
-        classes = np.unique(ytr[~np.isnan(ytr)])
-        is_cat = ytr.dtype.kind in {"i", "u"} or (np.unique(ytr).size <= 20)
-        if is_cat and classes.size <= 50:
-            est = RandomForestClassifier(n_estimators=200, random_state=self.random_state)
+        """RF with balanced weights when classification is detected."""
+
+        y_clean = ytr[~np.isnan(ytr)]
+        uniq = np.unique(y_clean)
+        is_cat = (ytr.dtype.kind in {"i", "u"}) or (uniq.size <= 20)
+        if is_cat and uniq.size <= 50:
+            est = RandomForestClassifier(n_estimators=200, max_depth=5,
+                                         random_state=self.random_state,
+                                        class_weight="balanced_subsample")
+            est.fit(Xtr, ytr.astype(int))
         else:
             est = RandomForestRegressor(n_estimators=200, random_state=self.random_state)
-        est.fit(Xtr, ytr.astype(int) if hasattr(est, "classes_") else ytr)
+            est.fit(Xtr, ytr)
         return {"method": "rf", "est": est}
 
-    def _impute_rf(self, X: np.ndarray, j: int, rng):
-        y = X[:, j]
-        mask_obs = ~np.isnan(y)
-        mask_miss = ~mask_obs
-        if mask_obs.sum() == 0:
-            X[mask_miss, j] = _initial_fill(y, "rf")
-            return
-        model = self._fit_rf_model(_other_columns(X, j)[mask_obs], y[mask_obs])
-        est = model["est"]
-        Xte = _other_columns(X, j)[mask_miss]
-        if hasattr(est, "predict_proba"):
-            proba = est.predict_proba(Xte)
-            X[mask_miss, j] = _sample_from_proba(proba, est.classes_, rng)
-        else:
-            X[mask_miss, j] = est.predict(Xte)
 
     def _impute_logreg(self, X: np.ndarray, j: int, rng):
+        """Binary logistic imputation with class balancing."""
         y = X[:, j]
-        mask_obs = ~np.isnan(y)
-        mask_miss = ~mask_obs
+        mask_obs = ~np.isnan(y); mask_miss = ~mask_obs
         if mask_obs.sum() == 0:
-            X[mask_miss, j] = _initial_fill(y, "logreg")
-            return
+            X[mask_miss, j] = _initial_fill(y, "logreg"); return
         Xtr = _other_columns(X, j)[mask_obs]
-        clf = LogisticRegression(max_iter=2000).fit(Xtr, y[mask_obs].astype(int))
+
+        clf = LogisticRegression(class_weight="balanced")
+        clf.fit(Xtr, y[mask_obs].astype(int))
         proba = clf.predict_proba(_other_columns(X, j)[mask_miss])
         X[mask_miss, j] = _sample_from_proba(proba, clf.classes_, rng)
 
     def _impute_polyreg(self, X: np.ndarray, j: int, rng):
+        """Multinomial logistic (nominal) with class balancing."""
         y = X[:, j]
-        mask_obs = ~np.isnan(y)
-        mask_miss = ~mask_obs
+        mask_obs = ~np.isnan(y); mask_miss = ~mask_obs
         if mask_obs.sum() == 0:
-            X[mask_miss, j] = _initial_fill(y, "polyreg")
-            return
+            X[mask_miss, j] = _initial_fill(y, "polyreg"); return
         Xtr = _other_columns(X, j)[mask_obs]
-        clf = LogisticRegression(max_iter=2000).fit(Xtr, y[mask_obs].astype(int))
+
+        clf = LogisticRegression(class_weight="balanced")
         clf.fit(Xtr, y[mask_obs].astype(int))
         proba = clf.predict_proba(_other_columns(X, j)[mask_miss])
         X[mask_miss, j] = _sample_from_proba(proba, clf.classes_, rng)

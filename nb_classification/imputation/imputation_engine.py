@@ -99,18 +99,21 @@ class ImputationEngine:
         return out
 
 
-    def _single_eval(
-        self, method: str, seed: int, cfg: EvalConfig, **imputer_kwargs
-    ) -> Dict[str, float]:
+    def _single_eval(self, method: str, seed: int, cfg: EvalConfig, **imputer_kwargs) -> Dict[str, float]:
+        """One Monte-Carlo evaluation run with stratified MCAR for categoricals."""
         Xmiss, mask = create_missing_pattern(
             _from_numpy_dfaware(self.X, self._meta),
             missing_rate=cfg.missing_rate,
             mechanism=cfg.mechanism,
             random_state=seed,
+            var_types=self.var_types,
+            stratify_categorical=False,
+            min_per_class=1,
         )
         imp = self._build_imputer(method, **imputer_kwargs)
         X_imp = imp.fit_transform(Xmiss)
         return evaluate_imputation_data(self.X, X_imp, mask, self.var_types)
+
 
     def evaluate_imputers(
         self,
