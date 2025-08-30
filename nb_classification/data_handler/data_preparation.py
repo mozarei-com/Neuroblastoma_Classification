@@ -8,23 +8,22 @@ from sklearn.model_selection import train_test_split
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.compose import ColumnTransformer
 
-from nb_classification.settings.settings import BASE_DATA_DIR, RAW_DATA_TYPE, \
-    TARGET_VARIABLE, RANDOM_STATE
+from nb_classification.settings.settings import DataDirs, RAW_DATA_TYPE, \
+    TARGET_VARIABLE, RANDOM_STATE, NOMINAL_VARS, ORDINAL_VARS
 from nb_classification.utils.logging_setup import get_logger
 logger = get_logger()
 
-
-IMPUTATION_DIR = BASE_DATA_DIR + f'/imputation/{TARGET_VARIABLE}'
 
 def _resolved_stem(path: str | Path | None, base_dir: str | Path, target: str) -> Path:
     """Return a Path to the file stem (no extension)."""
     return Path(path) if path else Path(base_dir) / "raw_data" / target
 
+
 def load_raw_data(
     path: str | Path | None = None,
     *,
     data_type: str | None = None,
-    base_dir: str | Path = BASE_DATA_DIR,
+    base_dir: str | Path = DataDirs.BASE,
     target: str = TARGET_VARIABLE,
     sheet: str | None = None,
     dtype=None,
@@ -42,6 +41,25 @@ def load_raw_data(
     df.columns = df.columns.str.strip()
     df = perform_contex_specific_preprocessing(df, target)
     return df
+
+
+def get_variable_types(input_data: pd.DataFrame = pd.DataFrame(), 
+                       exclude_target: bool = True):
+    if input_data.empty:
+        data = load_raw_data()
+    else:
+        data = input_data.copy()
+    
+    if exclude_target:
+        data.drop(columns = [TARGET_VARIABLE], inplace = True)
+    
+    var_types = [
+    'nominal' if col in NOMINAL_VARS
+    else 'ordinal' if col in ORDINAL_VARS
+    else 'binary'
+    for col in data.columns
+    ]
+    return var_types
 
 
 def perform_contex_specific_preprocessing(input_data: pd.DataFrame, 
@@ -72,7 +90,7 @@ def load_imputed_data(imputation_method: str, target_variable: str = TARGET_VARI
 
     for set_name in data_dict.keys():
         imp_file_name = f"{target_variable}_{set_name}_imputed_{imputation_method}.csv"
-        imputed_data = pd.read_csv(f"{IMPUTATION_DIR}/{imp_file_name}")
+        imputed_data = pd.read_csv(DataDirs.IMPUTATION / imp_file_name)
 
         if set_name == 'test':
             _, X_test, _, y_test = split_data(imputed_data, 

@@ -6,6 +6,7 @@ from sklearn.metrics import (
 )
 from scipy.stats import ks_2samp, wasserstein_distance
 from typing import Optional, Dict, List
+from nb_classification.settings.settings import RANDOM_STATE
 from nb_classification.utils.logging_setup import get_logger
 logger = get_logger()
 
@@ -131,8 +132,8 @@ def _mask_stratified(x: np.ndarray, eligible: np.ndarray, var_types, missing_rat
         mask[chosen, j] = True
     return mask
 
-def create_missing_pattern(original_data, missing_rate: float = 0.2, mechanism: str = "mcar",
-                           random_state: Optional[int] = None,
+def create_missing_pattern(original_data, missing_rate: float = 0.1, mechanism: str = "mcar",
+                           random_state: Optional[int] = RANDOM_STATE,
                            var_types: Optional[List[str]] = None,
                            stratify_categorical: bool = True,
                            min_per_class: int = 2, **kwargs):
@@ -250,7 +251,8 @@ def _compute_distribution_metrics(orig: np.ndarray, imp: np.ndarray, mask: np.nd
             tv_list.append(_tv_distance(y_true, y_pred))
     return {"ks_stat": _safe_mean(ks_list), "wasserstein": _safe_mean(wd_list), "tv_distance": _safe_mean(tv_list)}
 
-def evaluate_imputation_data(original_data, imputed_data, missing_mask: np.ndarray, var_types: List[str]) -> Dict[str, Optional[float]]:
+def evaluate_imputation_data(original_data, imputed_data, missing_mask: np.ndarray, 
+                             var_types: List[str]) -> Dict[str, Optional[float]]:
     orig, _ = _to_numpy_dfaware(original_data)
     imp, _ = _to_numpy_dfaware(imputed_data)
     mask = np.asarray(missing_mask, dtype=bool)

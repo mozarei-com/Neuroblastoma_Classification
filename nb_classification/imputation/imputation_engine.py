@@ -10,7 +10,7 @@ from nb_classification.imputation.knn_imputer import GowerKNNImputer
 from nb_classification.imputation.mice_imputer import MICEImputer
 from nb_classification.imputation.imputation_eval_utils import create_missing_pattern, \
     evaluate_imputation_data
-from nb_classification.settings.settings import RANDOM_STATE
+from nb_classification.settings.settings import DataDirs, RANDOM_STATE, TARGET_VARIABLE
 from nb_classification.utils.logging_setup import get_logger
 logger = get_logger()
 
@@ -57,14 +57,14 @@ class ImputationEngine:
         self,
         original_data: Union[pd.DataFrame, np.ndarray],
         var_types: List[str],
-        output_dir: Union[str, Path] = "./imputation_outputs",
+        output_dir: Union[str, Path] = DataDirs.IMPUTATION,
         random_state: Optional[int] = RANDOM_STATE,
     ) -> None:
         self.X, self._meta = _to_numpy_dfaware(original_data)
         self.var_types = list(var_types)
         if len(self.var_types) != self.X.shape[1]:
             raise ValueError("Length of var_types must equal number of columns.")
-        self.output_dir = Path(output_dir); self.output_dir.mkdir(parents=True, exist_ok=True)
+        self.output_dir = output_dir
         self.random_state = random_state
         self.eval_results_: Optional[pd.DataFrame] = None
         self.eval_results_path_: Optional[str] = None

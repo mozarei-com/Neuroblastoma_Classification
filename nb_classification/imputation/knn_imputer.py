@@ -2,6 +2,8 @@ from __future__ import annotations
 from typing import Iterable, Optional, Sequence, Dict
 import numpy as np
 from sklearn.base import BaseEstimator, TransformerMixin
+
+from nb_classification.settings.settings import RANDOM_STATE
 from nb_classification.utils.logging_setup import get_logger 
 logger = get_logger()
 
@@ -189,7 +191,7 @@ class GowerKNNImputer(BaseEstimator, TransformerMixin):
         rebalance_gamma: float = 0.0,
         use_column_weights: bool = True,
         max_cat_unique: int = 20,
-        random_state: Optional[int] = None,
+        random_state: Optional[int] = RANDOM_STATE,
     ) -> None:
         self.n_neighbors = n_neighbors
         self.n_neighbors_num = int(n_neighbors_num)

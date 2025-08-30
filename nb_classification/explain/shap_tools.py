@@ -11,7 +11,7 @@ from xgboost import XGBClassifier
 from lightgbm import LGBMClassifier
 from catboost import CatBoostClassifier
 
-from nb_classification.explain.shap_tools import BASE_DATA_DIR, RANDOM_STATE
+from nb_classification.settings.settings import DataDirs, RANDOM_STATE
 
 
 def _ensure_dir(p: Path):
@@ -124,7 +124,7 @@ def _explain_simple(model, Xs, y, out_dir: Path, prefix: str, top: int, bg_size:
 
 def explain_pipeline(pipe, data_dict: dict, meta: dict, top_k: int = 20, max_bg: int = 200):
     clf, selector = _extract(pipe)
-    base = Path(BASE_DATA_DIR) / "shap" / meta["target"] / \
+    base = Path(DataDirs.BASE) / "shap" / meta["target"] / \
            f"{meta['model']}_{meta['imputation']}_{meta['balancing']}_{meta['feature_selection']}"
     for set_name, sets in data_dict.items():
         X, y = sets.values()

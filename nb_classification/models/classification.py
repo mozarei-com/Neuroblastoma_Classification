@@ -33,7 +33,7 @@ from nb_classification.utils.pipeline_tracking import RegistryBuffer, make_regis
 from nb_classification.models.boruta_selectors import BorutaRFSelector, BorutaXGBSelector
 # from nb_classification.explain.shap_tools import explain_pipeline
 
-from nb_classification.settings.settings import BASE_DATA_DIR, TARGET_VARIABLE, RANDOM_STATE
+from nb_classification.settings.settings import DataDirs, TARGET_VARIABLE, RANDOM_STATE
 from nb_classification.utils.file_utils import ensure_dir
 from nb_classification.utils.datetime_utils import now
 from nb_classification.utils.logging_setup import get_logger
@@ -322,13 +322,9 @@ class Classification:
         for set_name, set_data in evaluation_results_dict.items():
             set_data.sort_values('Average Score', ascending = False, inplace = True)
             file_name = f'{target_variable}_{set_name}'
-            datetime_str = str(now()).replace(':', '_')
-            results_dir = BASE_DATA_DIR + f'/results/classification/{target_variable}'
-            archive_dir = BASE_DATA_DIR + f'/archive/classification/{target_variable}'
-            ensure_dir(results_dir)
-            ensure_dir(archive_dir)
-            set_data.to_csv(results_dir + f'/{file_name}.csv', index = True)
-            set_data.to_csv(archive_dir + f"/{file_name}_{datetime_str}.csv", index = True)
+            datetime_str = now(str_output=True)
+            set_data.to_csv(DataDirs.RESULTS / f'{file_name}.csv', index = True)
+            set_data.to_csv(DataDirs.RESULTS_ARCHIVE / f"{file_name}_{datetime_str}.csv", index = True)
 
 
     @staticmethod
@@ -338,7 +334,7 @@ class Classification:
         model_name = step_data['Model']
 
         if model_name in [Models.VHE, Models.SHE]:
-            registry_entries = load_registry(BASE_DATA_DIR + f"/classification/{target_variable}_model_registry.jsonl")
+            registry_entries = load_registry(DataDirs.CLASSIFICATION / f"{target_variable}_model_registry.jsonl")
             best = best_per_model(registry_entries, set_name='test', metric="Average Score")
             estimators, tuned_params = select_top_n_models(best, n=3, metric="Average Score")
         else:
@@ -376,7 +372,7 @@ class Classification:
                                                                             model_list)
 
         progress_bar = tqdm(total=len(evaluation_results['train']), desc="Iterative Evaluation")
-        registry = RegistryBuffer(BASE_DATA_DIR + f"/classification/{target_variable}_model_registry.jsonl")
+        registry = RegistryBuffer(DataDirs.CLASSIFICATION / f"{target_variable}_model_registry.jsonl")
 
         for idx, step_data in evaluation_results['train'].iterrows():
 

@@ -1,13 +1,11 @@
 import numpy as np
 import pandas as pd
-from pathlib import Path
 
 from nb_classification.utils.logging_setup import add_logger
-from nb_classification.data_handler.data_preparation import load_raw_data, split_data
-from nb_classification.settings.settings import BASE_DATA_DIR, TARGET_VARIABLE, RANDOM_STATE
+from nb_classification.data_handler.data_preparation import load_raw_data, split_data, get_variable_types
+from nb_classification.settings.settings import DataDirs, TARGET_VARIABLE, RANDOM_STATE
 
 from nb_classification.imputation.imputation_engine import ImputationEngine, EvalConfig
-from nb_classification.utils.file_utils import ensure_dir
 
 
 logger = add_logger()
@@ -25,21 +23,10 @@ def main():
         data.loc[special_indices, TARGET_VARIABLE] = np.nan
 
     missing_rate = round(data.isna().sum().sum() / (data.shape[0] * data.shape[1]), 4)
-    logger.info(f"Starting imputation workflow - Original data missing rate: {missing_rate}")
+    logger.info(f"Imputation workflow started. - Original data missing rate: {missing_rate}")
 
-    IMPUTATION_DIR = BASE_DATA_DIR + f'/imputation/{TARGET_VARIABLE}'
-    ensure_dir(IMPUTATION_DIR)
-
-    nominal_vars = ['Primary Tumor Site', 'Stage', 'Metastasis Site', 'Surgical Margin']
-    ordinal_vars = ['Age', 'Extent of Tumor Resection', 'Differentiation', 'Tumor Size', 'COG']
-    var_types = [
-        'nominal' if col in nominal_vars
-        else 'ordinal' if col in ordinal_vars
-        else 'binary'
-        for col in data.columns
-    ]
-
-    outdir = Path(IMPUTATION_DIR); outdir.mkdir(exist_ok=True)
+    var_types = get_variable_types(exclude_target = False)
+    outdir = DataDirs.IMPUTATION
     engine = ImputationEngine(data, var_types, output_dir=outdir, random_state=RANDOM_STATE)
 
     cfg = EvalConfig(n_iter=10, missing_rate=0.1, mechanism="mcar", random_state=RANDOM_STATE)
