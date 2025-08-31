@@ -5,6 +5,7 @@ from tqdm import tqdm
 from typing import Dict, List, Tuple, Any
 from copy import deepcopy
 from itertools import product
+from functools import partial
 
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
@@ -17,7 +18,7 @@ from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.ensemble import VotingClassifier, StackingClassifier
-from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.model_selection import train_test_split, GridSearchCV, StratifiedKFold
 from sklearn.feature_selection import SequentialFeatureSelector, \
     SelectFromModel, SelectKBest, chi2, mutual_info_classif
 from sklearn.pipeline import Pipeline
@@ -50,13 +51,14 @@ class Classification:
                              random_state: int = RANDOM_STATE):
         feature_selection_map = {
             Selectors.LASSO: SelectFromModel(
-                estimator=Lasso(alpha=0.01, random_state=random_state),
+                estimator=LogisticRegression(penalty='l1', solver = 'liblinear',
+                                             C=0.3, random_state=random_state),
                 threshold='mean'),
             Selectors.CHI2: SelectKBest(
                 score_func=chi2,
                 k=n_features_to_select),
             Selectors.MI: SelectKBest(
-                score_func=mutual_info_classif,
+                score_func=partial(mutual_info_classif, random_state=random_state),
                 k=n_features_to_select),
             Selectors.RF: BorutaRFSelector(
                 n_estimators='auto',
@@ -150,7 +152,8 @@ class Classification:
             Models.SVC: {'C': [0.1, 1, 10]},
             Models.GB: {'learning_rate': [0.01, 0.1, 0.3]},
             Models.XGB: {'max_depth': [4, 5, 6],
-                        'learning_rate': [0.05, 0.1]},
+                        'learning_rate': [0.05, 0.1],
+                        'reg_lambda': [1, 2, 3]},
             Models.CAT: {'depth': [4, 6, 8],
                          'iterations': [300, 600],
                          'learning_rate': [0.03, 0.1]},
@@ -241,9 +244,10 @@ class Classification:
 
         param_grid = {**model_params_grid, **selector_params_grid}
 
+        cv = StratifiedKFold(n_splits = 4, shuffle = True, random_state=random_state)
         cv_model = GridSearchCV(estimator=model_pipeline,
                                 param_grid=param_grid,
-                                cv=3, scoring='f1_macro', n_jobs=-1,
+                                cv=cv, scoring='f1_macro', n_jobs=-1,
                                 verbose=1)
         return cv_model
 
