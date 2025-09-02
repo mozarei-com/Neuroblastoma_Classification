@@ -44,18 +44,32 @@ def save_heatmap_from_csv(csv_path, out_dir="artifacts", filename=None, **kwargs
     csv_path = Path(csv_path); filename = filename or f"{csv_path.stem}_heatmap.png"
     return plot_value_pct_heatmap(read_value_pct_csv(csv_path), Path(out_dir)/filename, **kwargs)
 
-def plot_save_correlation_heatmap(input_data: pd.DataFrame, nominal_vars: List = None,
-                                  target_variable: str = None):
+
+def plot_save_correlation_heatmap(
+    input_data: pd.DataFrame, 
+    nominal_vars: List = None,
+    target_variable: str = None
+):
     if not nominal_vars:
         nominal_vars = NOMINAL_VARS
     target_variable = target_variable or TARGET_VARIABLE
-    plot_data = input_data.copy().drop(columns = nominal_vars)
+    plot_data = input_data.copy().drop(columns=nominal_vars)
     plot_name = f"{target_variable}_Correlation_Heatmap"
 
     plt.figure(figsize=(15, 8))
-    sns.heatmap(plot_data.corr(), annot=True, cmap="coolwarm", fmt=".2f", linewidths=0.5)
-    plt.title(plot_name)
-    plt.savefig(DataDirs.FIGURES / f"{plot_name}.png", dpi=300, bbox_inches='tight')
+    ax = sns.heatmap(
+        plot_data.corr(),
+        annot=True,
+        cmap="coolwarm",
+        fmt=".2f",
+        linewidths=0.5
+    )
+    
+    plt.xticks(rotation=45, ha="right")
+    plt.suptitle(plot_name, fontsize=20)
+    plt.savefig(DataDirs.FIGURES / f"{plot_name}.png", dpi=300, bbox_inches="tight")
+    plt.close()
+
 
 
 def _row_labels_from_multiindex(columns: pd.MultiIndex) -> list[str]:
@@ -95,7 +109,7 @@ def _plot_pie_with_legend(ax, values, class_labels, value_type: str, title: str,
         ax.set_title(f"{title} (no data)")
         return
 
-    # --- sorting step ---
+
     pairs = list(zip(class_labels, values))
     if sort_by == "label":
         pairs.sort(key=lambda x: x[0])
@@ -104,7 +118,6 @@ def _plot_pie_with_legend(ax, values, class_labels, value_type: str, title: str,
 
     sorted_labels, sorted_values = zip(*pairs)
 
-    # --- plot ---
     wedges, _texts, _autotexts = ax.pie(
         sorted_values, startangle=90, autopct=_autopct_formatter(sorted_values, value_type)
     )
@@ -204,7 +217,8 @@ def _validate_bar_inputs(input_data: pd.Series, value_type: str, output_dir: Opt
         raise ValueError("value_type must be 'count' or 'pct'.")
     if not file_name:
         raise ValueError("file_name must be provided.")
-    out_dir = Path(output_dir) if output_dir else DataDirs.FIGURES
+    out_dir = Path(output_dir) if output_dir else Path.cwd()
+    out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / (file_name if file_name.lower().endswith(".png") else f"{file_name}.png")
     return out_path
 
@@ -232,18 +246,33 @@ def plot_save_bar_chart(
     output_dir: Optional[str],
     file_name: str,
     title: Optional[str] = None,
+    sort_by: Optional[str] = 'value',
+    ascending: bool = False,
+    drop_zeros: bool = True,
+    zero_threshold: float = 0.0,
 ) -> Path:
     """Save a labeled bar chart from a Series; returns the PNG path.
 
     - Bars are labeled with values (counts or percentages).
-    - The order of bars follows the Series index order.
-    - If the series is empty or sums to 0, an empty chart is saved with '(no data)'.
+    - Bars may be sorted by value/label and zeros can be dropped.
+    - The order otherwise follows the Series index order.
+    - If no bars remain (empty or dropped), saves a '(no data)' placeholder.
     """
     out_path = _validate_bar_inputs(input_data, value_type, output_dir, file_name)
 
-    # Prepare data
-    values = input_data.astype(float).to_numpy()
-    labels = [str(i) for i in input_data.index]
+
+    data = pd.DataFrame({"label": input_data.index.astype(str), "value": input_data.astype(float).values})
+
+    if drop_zeros:
+        data = data[abs(data["value"]) > float(zero_threshold)]
+
+    if sort_by == "value":
+        data = data.sort_values("value", ascending=ascending, kind="mergesort")
+    elif sort_by == "label":
+        data = data.sort_values("label", ascending=ascending, kind="mergesort")
+
+    labels = data["label"].tolist()
+    values = data["value"].to_numpy()
 
     fig, ax = plt.subplots(1, 1, figsize=(max(5, len(labels) * 0.9), 5))
 
@@ -256,11 +285,11 @@ def plot_save_bar_chart(
     ax.set_xticks(range(len(labels)))
     ax.set_xticklabels(labels, rotation=45, ha="right")
 
-    # Slight headroom for labels
+
     ymax = max(values) if len(values) else 1.0
     ax.set_ylim(0, ymax * 1.15)
 
-    # Attach labels
+
     formatted = [_format_value_label(v, value_type) for v in values]
     ax.bar_label(bars, labels=formatted, padding=3)
 

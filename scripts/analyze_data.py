@@ -28,8 +28,9 @@ save_heatmap_from_csv(
 
 pcts_with_nan = row_percentages(counts, drop_col=None, decimals=2)
 nan_pcts = pcts_with_nan['NaN']
-plot_save_bar_chart(counts['NaN'], 'pct', file_name = f"{TARGET_VARIABLE}_nan_pcts.csv",
-                    title = f"{TARGET_VARIABLE} Nan Values")
+plot_save_bar_chart(counts['NaN'], 'pct', output_dir = DataDirs.FIGURES,
+                    file_name = f"{TARGET_VARIABLE}_nan_pcts.csv",
+                    title = f"{TARGET_VARIABLE} NaN Percentages")
 
 plot_save_correlation_heatmap(raw)
 
