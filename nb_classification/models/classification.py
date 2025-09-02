@@ -127,7 +127,7 @@ class Classification:
             Selectors.CHI2: {'k': [12, 15, 20]},
             Selectors.MI: {'k': [12, 15, 20]},
             Selectors.RF: {'rf_max_depth': [5], 'rf_min_samples_leaf': [3]},
-            Selectors.XGB: {'xgb_max_depth': [5], 'xgb_learning_rate': [0.01]},
+            Selectors.XGB: {'xgb_max_depth': [5], 'xgb_learning_rate': [0.1]},
             Selectors.BFS: {'n_features_to_select': [12, 15, 20]},
             Selectors.PASSTHROUGH: {}
         }

@@ -11,6 +11,7 @@ logger.info(f"Classification workflow for {TARGET_VARIABLE} started.")
 imputation_methods = ['MICE', 'KNN']
 balancing_methods = ['SMOTENC', 'passthrough']
 feature_selection_methods = [Selectors.LASSO, Selectors.CHI2, Selectors.MI, Selectors.PASSTHROUGH]
+# feature_selection_methods = [Selectors.XGB]
 # model_list = [Models.CART, Models.LR, Models.RF, Models.KNN, Models.GNB,
 #               Models.MNB, Models.SVC, Models.GB, Models.XGB, Models.CAT,
 #               Models.LGBM, Models.MLP]

@@ -5,6 +5,7 @@ from sklearn.ensemble import RandomForestClassifier
 from xgboost import XGBClassifier
 from boruta import BorutaPy
 
+from nb_classification.models.classification_models import Models, get_base_model
 
 class _BorutaBase(BaseEstimator, TransformerMixin):
     """
@@ -18,12 +19,14 @@ class _BorutaBase(BaseEstimator, TransformerMixin):
                  max_iter=100,
                  perc=100,
                  two_step=True,
+                 multiclass=False,
                  random_state=None,
                  verbose=0):
         self.n_estimators = n_estimators
         self.max_iter = max_iter
         self.perc = perc
         self.two_step = two_step
+        self.multiclass = multiclass
         self.random_state = random_state
         self.verbose = verbose
 
@@ -83,6 +86,7 @@ class BorutaRFSelector(_BorutaBase):
                  max_iter=100,
                  perc=100,
                  two_step=True,
+                 multiclass=False,
                  random_state=None,
                  verbose=0,
                  rf_n_estimators=300,
@@ -93,7 +97,8 @@ class BorutaRFSelector(_BorutaBase):
                  rf_class_weight='balanced',
                  rf_bootstrap=True,
                  rf_criterion='gini'):
-        super().__init__(n_estimators, max_iter, perc, two_step, random_state, verbose)
+        super().__init__(n_estimators, max_iter, perc, two_step, 
+                         multiclass, random_state, verbose)
         self.rf_n_estimators = rf_n_estimators
         self.rf_max_depth = rf_max_depth
         self.rf_min_samples_split = rf_min_samples_split
@@ -129,37 +134,29 @@ class BorutaXGBSelector(_BorutaBase):
                  max_iter=100,
                  perc=100,
                  two_step=True,
+                 multiclass=False,
                  random_state=None,
                  verbose=0,
-                 xgb_n_estimators=400,
-                 xgb_max_depth=6,
+                 xgb_n_estimators=300,
+                 xgb_max_depth=5,
                  xgb_learning_rate=0.1,
-                 xgb_subsample=0.9,
+                 xgb_subsample=0.95,
                  xgb_colsample_bytree=0.8,
-                 xgb_reg_alpha=0.0,
-                 xgb_reg_lambda=1.0,
-                 xgb_scale_pos_weight=None,
+                 xgb_reg_lambda=1.5,
                  xgb_tree_method='hist',
-                 importance_type='gain'):
-        super().__init__(n_estimators, max_iter, perc, two_step, random_state, verbose)
+                 xgb_eval_metric='aucpr'):
+        super().__init__(n_estimators, max_iter, perc, two_step, 
+                         multiclass, random_state, verbose)
         self.xgb_n_estimators = xgb_n_estimators
         self.xgb_max_depth = xgb_max_depth
         self.xgb_learning_rate = xgb_learning_rate
         self.xgb_subsample = xgb_subsample
         self.xgb_colsample_bytree = xgb_colsample_bytree
-        self.xgb_reg_alpha = xgb_reg_alpha
         self.xgb_reg_lambda = xgb_reg_lambda
-        self.xgb_scale_pos_weight = xgb_scale_pos_weight
         self.xgb_tree_method = xgb_tree_method
-        self.importance_type = importance_type
+        self.xgb_eval_metric = xgb_eval_metric
 
     def _make_estimator(self):
-        try:
-            from xgboost import XGBClassifier
-        except ImportError as e:
-            raise ImportError(
-                "xgboost is required for BorutaXGBSelector. Install with `pip install xgboost`."
-            ) from e
 
         kwargs = dict(
             n_estimators=self.xgb_n_estimators,
@@ -167,15 +164,11 @@ class BorutaXGBSelector(_BorutaBase):
             learning_rate=self.xgb_learning_rate,
             subsample=self.xgb_subsample,
             colsample_bytree=self.xgb_colsample_bytree,
-            reg_alpha=self.xgb_reg_alpha,
             reg_lambda=self.xgb_reg_lambda,
             tree_method=self.xgb_tree_method,
-            importance_type=self.importance_type,
+            eval_metric=self.xgb_eval_metric,
             n_jobs=-1,
             random_state=self.random_state,
-            eval_metric="logloss"
         )
-        if self.xgb_scale_pos_weight is not None:
-            kwargs["scale_pos_weight"] = self.xgb_scale_pos_weight
-
-        return XGBClassifier(**kwargs)
+        estimator = get_base_model(Models.XGB, self.multiclass, **kwargs)
+        return estimator
