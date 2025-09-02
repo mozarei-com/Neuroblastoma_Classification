@@ -1,5 +1,6 @@
 from nb_classification.data_handler.data_preparation import load_raw_data, get_variable_types
-from nb_classification.models.classification import Classification, Models, Selectors
+from nb_classification.models.classification_models import Models
+from nb_classification.models.classification import Classification, Selectors
 from nb_classification.settings.settings import TARGET_VARIABLE
 from nb_classification.utils.logging_setup import get_logger
 logger = get_logger()
