@@ -20,7 +20,7 @@ var_types = get_variable_types()
 
 Classification.iterative_evaluation(imputation_methods, balancing_methods,
                                     feature_selection_methods, model_list,
-                                    var_types, shap_explain = False)
+                                    var_types, shap_explain = True)
 
 logger.info(f"Classification Workflow for {TARGET_VARIABLE} finished.")
 

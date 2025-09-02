@@ -26,7 +26,6 @@ from sklearn.metrics import (
     confusion_matrix, accuracy_score, recall_score, precision_score,
     f1_score, roc_auc_score, make_scorer
 )
-
 from nb_classification.data_handler.data_preparation import load_imputed_data, get_onehot_transformer
 from nb_classification.data_handler.balance_data import balance_data_smotenc
 from nb_classification.utils.pipeline_tracking import RegistryBuffer, make_registry_entry, \
@@ -35,7 +34,6 @@ from nb_classification.models.boruta_selectors import BorutaRFSelector, BorutaXG
 from nb_classification.explain.shap_tools import explain_pipeline
 
 from nb_classification.settings.settings import DataDirs, TARGET_VARIABLE, RANDOM_STATE
-from nb_classification.utils.file_utils import ensure_dir
 from nb_classification.utils.datetime_utils import now
 from nb_classification.utils.logging_setup import get_logger
 logger = get_logger()
@@ -48,11 +46,15 @@ class Classification:
     def get_feature_selector(feature_selection_method: str,
                              n_features_to_select: int = 10,
                              backward_classifer: str = None,
+                             multiclass: bool = False,
                              random_state: int = RANDOM_STATE):
         feature_selection_map = {
+            # Selectors.LASSO: SelectFromModel(
+            #     estimator=LogisticRegression(penalty='l1', solver = 'lbfgs',
+            #                                  C=0.3, random_state=random_state),
+            #     threshold='mean'),
             Selectors.LASSO: SelectFromModel(
-                estimator=LogisticRegression(penalty='l1', solver = 'liblinear',
-                                             C=0.3, random_state=random_state),
+                estimator=Lasso(alpha=0.1, random_state=random_state),
                 threshold='mean'),
             Selectors.CHI2: SelectKBest(
                 score_func=chi2,
@@ -87,7 +89,8 @@ class Classification:
     
 
     @staticmethod
-    def get_base_model(model_name: str, random_state: int = RANDOM_STATE):
+    def get_base_model(model_name: str, multiclass: bool,
+                       random_state: int = RANDOM_STATE):
         model_map = {
             Models.CART: DecisionTreeClassifier(random_state=random_state, 
                                            max_depth = 5, min_samples_leaf = 5),
@@ -101,8 +104,8 @@ class Classification:
             Models.GB: GradientBoostingClassifier(learning_rate = 0.1),
             Models.XGB: XGBClassifier(n_estimators = 300, tree_method = 'hist', eval_metric = 'aucpr',
                                       learning_rate = 0.1, max_depth = 5, min_child_weight = 1, 
-                                      gamma = 0, subsample = 1, colsample_bytree = 1, 
-                                      reg_lambda = 3, random_state = random_state),
+                                      gamma = 0.25, subsample = 0.95, colsample_bytree = 0.8, 
+                                      reg_lambda = 1.5, random_state = random_state),
             Models.CAT: CatBoostClassifier(iterations=300, depth=6, learning_rate=0.1,
                 random_state=random_state, verbose=False, loss_function='Logloss'),
             Models.LGBM: LGBMClassifier(n_estimators=300, learning_rate=0.05, min_child_samples = 5,
@@ -116,7 +119,8 @@ class Classification:
 
     @staticmethod
     def get_ensemble_estimators(estimators: List[str], tuned_params: Dict[str, Any] = None,
-                                random_state: int = RANDOM_STATE) -> List[Tuple[str, Any]]:
+                                multiclass: bool = False, random_state: int = RANDOM_STATE
+                                ) -> List[Tuple[str, Any]]:
         ensemble_estimators = []
         for estimator in estimators:
             estimator_model = Classification.get_base_model(estimator, random_state)
@@ -130,6 +134,7 @@ class Classification:
     @staticmethod
     def get_ensemble_model(model_name: str, estimators: List[Tuple[str, Any]],
                            final_estimator: str = None,
+                           multiclass: bool = False,
                            random_state: int = RANDOM_STATE):
         if model_name == Models.VHE:
             return VotingClassifier(estimators=estimators, voting='soft', n_jobs = -1)
@@ -141,7 +146,7 @@ class Classification:
             raise ValueError(f"Unknown ensemble model: {model_name}")
 
     @staticmethod
-    def get_model_params_grid(model_name: str):
+    def get_model_params_grid(model_name: str, multiclass: bool = False):
         param_map = {
             Models.CART: {'max_depth': [5, 6, 7], 'min_samples_leaf': [3, 4, 5]},
             Models.RF: {'n_estimators': [50, 100], 'max_depth': [5, 6, 7], 
@@ -152,11 +157,11 @@ class Classification:
             Models.MNB: {'alpha': [0.1, 1, 10]},
             Models.SVC: {'C': [0.1, 1, 10]},
             Models.GB: {'learning_rate': [0.01, 0.1, 0.3]},
-            Models.XGB: {'tree_method': ['hist', 'auto'], 'eval_metric': ['aucpr', 'logloss'],
-                         'learning_rate': [0.03, 0.05, 0.1], 'max_depth': [4, 6],
-                         'min_child_weight': [1, 3], 'gamma': [0, 1],
-                         'subsample': [0.9, 1], 'colsample_bytree': [0.8, 1],
-                         'reg_lambda': [1, 3]},
+            Models.XGB: {'learning_rate': [0.03, 0.05, 0.1], 'max_depth': [4, 6],
+                        #  'tree_method': ['hist', 'auto'], 'eval_metric': ['aucpr', 'logloss'],
+                        #  'min_child_weight': [1, 3], 'gamma': [0.25, 1],
+                        #  'subsample': [0.9, 0.95], 'colsample_bytree': [0.8, 0.9],
+                         'reg_lambda': [1.5, 3]},
             Models.CAT: {'depth': [4, 6, 8],
                          'iterations': [300, 600],
                          'learning_rate': [0.03, 0.1]},
@@ -174,7 +179,8 @@ class Classification:
 
 
     @staticmethod
-    def get_selector_params_grid(feature_selection_method: str):
+    def get_selector_params_grid(feature_selection_method: str, 
+                                 multiclass: bool = False):
         param_map = {
             Selectors.LASSO: {'max_features': [12, 15, 20]},
             Selectors.CHI2: {'k': [12, 15, 20]},
@@ -196,23 +202,27 @@ class Classification:
                              estimators: List[str] = None,
                              tuned_params: Dict[str, Any] = None,
                              final_estimator: str = None,
+                             multiclass: bool = False,
                              random_state: int = RANDOM_STATE):
 
         if not model_name in [Models.VHE, Models.SHE]:
-            classifier_model = Classification.get_base_model(model_name, random_state)
+            classifier_model = Classification.get_base_model(model_name, multiclass, random_state)
         else:
             ensemble_estimators = Classification.get_ensemble_estimators(
-            estimators=estimators, tuned_params=tuned_params, random_state=random_state)
+            estimators=estimators, tuned_params=tuned_params, 
+            multiclass=multiclass, random_state=random_state)
             classifier_model = Classification.get_ensemble_model(
                 model_name=model_name, 
                 estimators=ensemble_estimators, 
-                final_estimator=final_estimator, 
+                final_estimator=final_estimator,
+                multiclass=multiclass, 
                 random_state=random_state)
             
         feature_selection_model = Classification.get_feature_selector(
                 feature_selection_method=feature_selection_method,
                 n_features_to_select=10,
                 backward_classifer=classifier_model,
+                multiclass=multiclass,
                 random_state=random_state)
         
         model_pipeline = Pipeline([
@@ -230,6 +240,7 @@ class Classification:
                                         estimators: List[str] = None,
                                         tuned_params: Dict[str, Any] = None,
                                         final_estimator: str = None,
+                                        multiclass: bool = False,
                                         random_state: int = RANDOM_STATE):
         model_pipeline = Classification.build_model_pipeline(
             model_name=model_name,
@@ -238,11 +249,12 @@ class Classification:
             estimators=estimators,
             tuned_params=tuned_params,
             final_estimator=final_estimator,
+            multiclass=multiclass,
             random_state=random_state
         )
-        model_params = Classification.get_model_params_grid(model_name)
+        model_params = Classification.get_model_params_grid(model_name, multiclass)
         model_params_grid = {f'classifier__{k}': v for k, v in model_params.items()}
-        selector_params = Classification.get_selector_params_grid(feature_selection_method)
+        selector_params = Classification.get_selector_params_grid(feature_selection_method, multiclass)
         selector_params_grid = {f'feature_selection__{k}': v for k, v in selector_params.items()}
 
         param_grid = {**model_params_grid, **selector_params_grid}
@@ -267,12 +279,11 @@ class Classification:
 
     
     @staticmethod
-    def calculate_metrics(model, X, y):
+    def calculate_metrics(model, X, y, multiclass: bool = False):
         y_pred = model.predict(X)
         y_pred_proba = model.predict_proba(X)[:, 1] if hasattr(model, 'predict_proba') else None
 
-        n_classes = len(np.unique(y))
-        average_type = 'binary' if n_classes == 2 else 'macro'
+        average_type = 'macro' if multiclass else 'binary'
 
         results = pd.Series()
         results.loc['Accuracy'] = accuracy_score(y, y_pred)
@@ -280,7 +291,7 @@ class Classification:
                                              average = average_type)
         results.loc['Precision'] = precision_score(y, y_pred, pos_label = 1,
                                                    average = average_type)
-        if n_classes == 2:
+        if not multiclass:
             results.loc['Specificity'] = recall_score(y, y_pred, pos_label=0)
             results.loc['AUC'] = roc_auc_score(y, y_pred_proba) if y_pred_proba is not None else np.nan
         
@@ -292,7 +303,7 @@ class Classification:
     
 
     @staticmethod
-    def calculate_metrics_multi_sets(model_pipeline, data_dict):
+    def calculate_metrics_multi_sets(model_pipeline, data_dict, multiclass: bool = False):
 
         evaluation_results = {}
 
@@ -300,7 +311,7 @@ class Classification:
             
             X, y = set_data.values()
 
-            results = Classification.calculate_metrics(model_pipeline, X, y)
+            results = Classification.calculate_metrics(model_pipeline, X, y, multiclass)
 
             evaluation_results[set_name] = results
         
@@ -337,7 +348,8 @@ class Classification:
     @staticmethod
     def evaluate_model(preprocessed_data: pd.DataFrame, 
                        step_data: pd.Series, target_variable: str, 
-                       onehot_transformer: Any, random_state: int):
+                       onehot_transformer: Any, multiclass: bool,
+                       random_state: int):
         model_name = step_data['Model']
 
         if model_name in [Models.VHE, Models.SHE]:
@@ -353,12 +365,13 @@ class Classification:
                 onehot_transformer=onehot_transformer,
                 estimators=estimators,
                 tuned_params=tuned_params,
+                multiclass=multiclass,
                 random_state=random_state)
 
         train_sets = preprocessed_data['train']
         best_pipeline, best_params = Classification.get_cv_best_model(train_sets, cv_pipeline)
 
-        results = Classification.calculate_metrics_multi_sets(best_pipeline, preprocessed_data)
+        results = Classification.calculate_metrics_multi_sets(best_pipeline, preprocessed_data, multiclass)
         return results, best_pipeline, best_params, train_sets
 
 
@@ -379,7 +392,7 @@ class Classification:
                                                                             model_list)
 
         progress_bar = tqdm(total=len(evaluation_results['train']), desc="Iterative Evaluation")
-        registry = RegistryBuffer(DataDirs.CLASSIFICATION / f"{target_variable}_model_registry.jsonl")
+        registry = RegistryBuffer(DataDirs.CLASSIFICATION / f"{target_variable}_model_registry.jsonl")        
 
         for idx, step_data in evaluation_results['train'].iterrows():
 
@@ -397,9 +410,9 @@ class Classification:
             preprocessed_data['train']['y'] = balance_data_smotenc(preprocessed_data['train']['X'],
                                                                    preprocessed_data['train']['y'],
                                                                    var_types, balancing_passthrough, random_state)
-
+            multiclass = True if (len(preprocessed_data['train']['y'].unique()) > 2) else False
             results, best_pipe, best_params, train_sets = Classification.evaluate_model(
-                preprocessed_data, step_data, target_variable, onehot_transformer, random_state)
+                preprocessed_data, step_data, target_variable, onehot_transformer, multiclass, random_state)
             
             meta = {
                 "target": target_variable,

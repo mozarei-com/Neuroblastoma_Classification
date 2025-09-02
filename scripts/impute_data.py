@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 
 from nb_classification.utils.logging_setup import add_logger
-from nb_classification.data_handler.data_preparation import load_raw_data, split_data, get_variable_types
+from nb_classification.data_handler.data_preparation import load_raw_data, split_data, \
+    get_variable_types
 from nb_classification.settings.settings import DataDirs, TARGET_VARIABLE, RANDOM_STATE
 
 from nb_classification.imputation.imputation_engine import ImputationEngine, EvalConfig
@@ -21,6 +22,8 @@ def main():
     if TARGET_VARIABLE == 'Survival Status':
         special_indices = [23, 90, 93, 119, 121, 123, 124, 133, 135, 147, 153, 157, 159]
         data.loc[special_indices, TARGET_VARIABLE] = np.nan
+    elif TARGET_VARIABLE == 'Relapse Site':
+        special_indices = [14, 16, 60, 64, 67, 74, 109, 124, 135, ]
 
     missing_rate = round(data.isna().sum().sum() / (data.shape[0] * data.shape[1]), 4)
     logger.info(f"Imputation workflow started. - Original data missing rate: {missing_rate}")

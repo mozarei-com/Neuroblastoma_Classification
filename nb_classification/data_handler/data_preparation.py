@@ -39,7 +39,7 @@ def load_raw_data(
     else:
         raise ValueError(f"Unsupported data_type: {kind!r} (use 'csv' or 'excel')")
     df.columns = df.columns.str.strip()
-    df = perform_contex_specific_preprocessing(df, target)
+    df = perform_custom_preprocessing(df, target_variable=target)
     return df
 
 
@@ -62,11 +62,20 @@ def get_variable_types(input_data: pd.DataFrame = pd.DataFrame(),
     return var_types
 
 
-def perform_contex_specific_preprocessing(input_data: pd.DataFrame, 
-                                          target_variable: str = TARGET_VARIABLE) -> pd.DataFrame:
+def perform_custom_preprocessing(input_data: pd.DataFrame, 
+                                  target_variable: str = TARGET_VARIABLE) -> pd.DataFrame:
     data = input_data.copy()
+
+    data['Primary Tumor Site'] = data['Primary Tumor Site'].replace(5, 4)
+
+    data.drop(columns = ['Lymphovascular invasion'], inplace = True)
+
+    # data['Stage'] = data['Stage'].replace(5, 4)
+
     if target_variable == 'Relapse':
         data.drop(columns = ['Relapse Site'], inplace = True)
+    elif target_variable == 'Relapse Site':
+        data.drop(columns = ['Relapse'], inplace = True)
     
     return data
 
