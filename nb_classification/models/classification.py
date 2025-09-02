@@ -18,19 +18,18 @@ from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.ensemble import VotingClassifier, StackingClassifier
-from sklearn.model_selection import train_test_split, GridSearchCV, RepeatedStratifiedKFold
+from sklearn.model_selection import GridSearchCV, RepeatedStratifiedKFold
 from sklearn.feature_selection import SequentialFeatureSelector, \
     SelectFromModel, SelectKBest, chi2, mutual_info_classif
 from sklearn.pipeline import Pipeline
-from sklearn.metrics import (
-    confusion_matrix, accuracy_score, recall_score, precision_score,
-    f1_score, roc_auc_score, make_scorer
-)
+
 from nb_classification.data_handler.data_preparation import load_imputed_data, get_onehot_transformer
 from nb_classification.data_handler.balance_data import balance_data_smotenc
 from nb_classification.utils.pipeline_tracking import RegistryBuffer, make_registry_entry, \
     load_registry, best_per_model, select_top_n_models
 from nb_classification.models.boruta_selectors import BorutaRFSelector, BorutaXGBSelector
+from nb_classification.models.classification_eval_utils import calculate_metrics_multi_sets, \
+    initialize_evaluation_data_dict, save_evaluation_results
 from nb_classification.explain.shap_tools import explain_pipeline
 
 from nb_classification.settings.settings import DataDirs, TARGET_VARIABLE, RANDOM_STATE
@@ -277,73 +276,6 @@ class Classification:
             return best_est, best_params
         return model_pipeline, {}
 
-    
-    @staticmethod
-    def calculate_metrics(model, X, y, multiclass: bool = False):
-        y_pred = model.predict(X)
-        y_pred_proba = model.predict_proba(X)[:, 1] if hasattr(model, 'predict_proba') else None
-
-        average_type = 'macro' if multiclass else 'binary'
-
-        results = pd.Series()
-        results.loc['Accuracy'] = accuracy_score(y, y_pred)
-        results.loc['Recall'] = recall_score(y, y_pred, pos_label = 1,
-                                             average = average_type)
-        results.loc['Precision'] = precision_score(y, y_pred, pos_label = 1,
-                                                   average = average_type)
-        if not multiclass:
-            results.loc['Specificity'] = recall_score(y, y_pred, pos_label=0)
-            results.loc['AUC'] = roc_auc_score(y, y_pred_proba) if y_pred_proba is not None else np.nan
-        
-        results.loc['F1 Score'] = f1_score(y, y_pred,
-                                           average = average_type)
-        results.loc['Average Score'] = results.mean()
-
-        return results.round(4)
-    
-
-    @staticmethod
-    def calculate_metrics_multi_sets(model_pipeline, data_dict, multiclass: bool = False):
-
-        evaluation_results = {}
-
-        for set_name, set_data in data_dict.items():
-            
-            X, y = set_data.values()
-
-            results = Classification.calculate_metrics(model_pipeline, X, y, multiclass)
-
-            evaluation_results[set_name] = results
-        
-        return evaluation_results
-    
-
-    @staticmethod
-    def initialize_evaluation_data_dict(imputation_methods: List[str],
-                                    balancing_methods: List[str],
-                                    feature_selection_methods: List[str],
-                                    model_list: List[str]):
-        evaluation_data_dict = {}
-        for set_name in ['train', 'test']:
-            evaluation_data_dict[set_name] = pd.DataFrame(product(imputation_methods, balancing_methods,
-                                                                  feature_selection_methods, model_list),
-                                                                  columns = ['Imputation', 
-                                                                             'Balancing',
-                                                                             'Feature Selection',
-                                                                             'Model'])
-        return evaluation_data_dict
-    
-
-    @staticmethod
-    def save_evaluation_results(evaluation_results_dict, target_variable: str = TARGET_VARIABLE):
-
-        for set_name, set_data in evaluation_results_dict.items():
-            set_data.sort_values('Average Score', ascending = False, inplace = True)
-            file_name = f'{target_variable}_{set_name}'
-            datetime_str = now(str_output=True)
-            set_data.to_csv(DataDirs.RESULTS / f'{file_name}.csv', index = True)
-            set_data.to_csv(DataDirs.RESULTS_ARCHIVE / f"{file_name}_{datetime_str}.csv", index = True)
-
 
     @staticmethod
     def evaluate_model(preprocessed_data: pd.DataFrame, 
@@ -371,7 +303,7 @@ class Classification:
         train_sets = preprocessed_data['train']
         best_pipeline, best_params = Classification.get_cv_best_model(train_sets, cv_pipeline)
 
-        results = Classification.calculate_metrics_multi_sets(best_pipeline, preprocessed_data, multiclass)
+        results = calculate_metrics_multi_sets(best_pipeline, preprocessed_data, multiclass)
         return results, best_pipeline, best_params, train_sets
 
 
@@ -386,7 +318,7 @@ class Classification:
         shap_explain: bool = False,
         random_state: int = RANDOM_STATE):
 
-        evaluation_results = Classification.initialize_evaluation_data_dict(imputation_methods,
+        evaluation_results = initialize_evaluation_data_dict(imputation_methods,
                                                                             balancing_methods, 
                                                                             feature_selection_methods,
                                                                             model_list)
@@ -436,7 +368,7 @@ class Classification:
 
             progress_bar.update(1)
             
-        Classification.save_evaluation_results(evaluation_results, target_variable)
+        save_evaluation_results(evaluation_results, target_variable)
         registry.flush()
         progress_bar.close()
 
