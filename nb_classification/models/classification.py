@@ -18,7 +18,7 @@ from catboost import CatBoostClassifier
 from lightgbm import LGBMClassifier
 from sklearn.neural_network import MLPClassifier
 from sklearn.ensemble import VotingClassifier, StackingClassifier
-from sklearn.model_selection import train_test_split, GridSearchCV, StratifiedKFold
+from sklearn.model_selection import train_test_split, GridSearchCV, RepeatedStratifiedKFold
 from sklearn.feature_selection import SequentialFeatureSelector, \
     SelectFromModel, SelectKBest, chi2, mutual_info_classif
 from sklearn.pipeline import Pipeline
@@ -32,7 +32,7 @@ from nb_classification.data_handler.balance_data import balance_data_smotenc
 from nb_classification.utils.pipeline_tracking import RegistryBuffer, make_registry_entry, \
     load_registry, best_per_model, select_top_n_models
 from nb_classification.models.boruta_selectors import BorutaRFSelector, BorutaXGBSelector
-# from nb_classification.explain.shap_tools import explain_pipeline
+from nb_classification.explain.shap_tools import explain_pipeline
 
 from nb_classification.settings.settings import DataDirs, TARGET_VARIABLE, RANDOM_STATE
 from nb_classification.utils.file_utils import ensure_dir
@@ -101,7 +101,8 @@ class Classification:
             Models.GB: GradientBoostingClassifier(learning_rate = 0.1),
             Models.XGB: XGBClassifier(n_estimators = 300, tree_method = 'hist', eval_metric = 'aucpr',
                                       learning_rate = 0.1, max_depth = 5, min_child_weight = 1, 
-                                      reg_lambda = 2, random_state = random_state),
+                                      gamma = 0, subsample = 1, colsample_bytree = 1, 
+                                      reg_lambda = 3, random_state = random_state),
             Models.CAT: CatBoostClassifier(iterations=300, depth=6, learning_rate=0.1,
                 random_state=random_state, verbose=False, loss_function='Logloss'),
             Models.LGBM: LGBMClassifier(n_estimators=300, learning_rate=0.05, min_child_samples = 5,
@@ -151,9 +152,11 @@ class Classification:
             Models.MNB: {'alpha': [0.1, 1, 10]},
             Models.SVC: {'C': [0.1, 1, 10]},
             Models.GB: {'learning_rate': [0.01, 0.1, 0.3]},
-            Models.XGB: {'max_depth': [4, 5, 6],
-                        'learning_rate': [0.05, 0.1],
-                        'reg_lambda': [1, 2, 3]},
+            Models.XGB: {'tree_method': ['hist', 'auto'], 'eval_metric': ['aucpr', 'logloss'],
+                         'learning_rate': [0.03, 0.05, 0.1], 'max_depth': [4, 6],
+                         'min_child_weight': [1, 3], 'gamma': [0, 1],
+                         'subsample': [0.9, 1], 'colsample_bytree': [0.8, 1],
+                         'reg_lambda': [1, 3]},
             Models.CAT: {'depth': [4, 6, 8],
                          'iterations': [300, 600],
                          'learning_rate': [0.03, 0.1]},
@@ -244,7 +247,7 @@ class Classification:
 
         param_grid = {**model_params_grid, **selector_params_grid}
 
-        cv = StratifiedKFold(n_splits = 4, shuffle = True, random_state=random_state)
+        cv = RepeatedStratifiedKFold(n_splits = 4, n_repeats = 2, random_state=random_state)
         cv_model = GridSearchCV(estimator=model_pipeline,
                                 param_grid=param_grid,
                                 cv=cv, scoring='f1_macro', n_jobs=-1,
@@ -407,8 +410,8 @@ class Classification:
                 "random_state": random_state,
                 "timestamp": str(now())
             }
-            # if shap_explain:
-            #     explain_pipeline(best_pipe, preprocessed_data, meta, top_k=20, max_bg=200)
+            if shap_explain:
+                explain_pipeline(best_pipe, preprocessed_data, meta, top_k=20, max_bg=200)
 
             evaluation_results['train'].loc[idx, results['train'].index] = results['train'].values
             evaluation_results['test'].loc[idx, results['test'].index] = results['test'].values

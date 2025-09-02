@@ -18,6 +18,7 @@ class DataDirs:
     IMPUTATION = ensure_dir(BASE_DATA_DIR + f"/imputation/{TARGET_VARIABLE}")
     RESULTS = ensure_dir(BASE_DATA_DIR + f"/results/{TARGET_VARIABLE}")
     FIGURES = ensure_dir(BASE_DATA_DIR + f"/figures/{TARGET_VARIABLE}")
+    SHAP = ensure_dir(BASE_DATA_DIR + f"shap/{TARGET_VARIABLE}")
     CLASSIFICATION = ensure_dir(BASE_DATA_DIR + f"/classification/{TARGET_VARIABLE}")
     ANALYSIS_ARCHIVE = ensure_dir(BASE_DATA_DIR + f"/archive/analysis/{TARGET_VARIABLE}")
     IMPUTATION_ARCHIVE = ensure_dir(BASE_DATA_DIR + f"/archive/imputation/{TARGET_VARIABLE}")

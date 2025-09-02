@@ -4,7 +4,9 @@ import pandas as pd
 import seaborn as sns
 import matplotlib.pyplot as plt
 from matplotlib.colors import PowerNorm
+from typing import List
 from nb_classification.utils.file_utils import ensure_dir
+from nb_classification.settings.settings import TARGET_VARIABLE, NOMINAL_VARS, DataDirs
 
 def read_value_pct_csv(csv_path):
     df = pd.read_csv(csv_path, index_col=0).apply(pd.to_numeric, errors="coerce")
@@ -36,3 +38,16 @@ def plot_value_pct_heatmap(df, out_path, *, title=None, cmap="turbo", gamma=0.6,
 def save_heatmap_from_csv(csv_path, out_dir="artifacts", filename=None, **kwargs):
     csv_path = Path(csv_path); filename = filename or f"{csv_path.stem}_heatmap.png"
     return plot_value_pct_heatmap(read_value_pct_csv(csv_path), Path(out_dir)/filename, **kwargs)
+
+def plot_save_correlation_heatmap(input_data: pd.DataFrame, nominal_vars: List = None,
+                                  target_variable: str = None):
+    if not nominal_vars:
+        nominal_vars = NOMINAL_VARS
+    target_variable = target_variable or TARGET_VARIABLE
+    plot_data = input_data.copy().drop(columns = nominal_vars)
+    plot_name = f"{target_variable}_Correlation_Heatmap"
+
+    plt.figure(figsize=(15, 8))
+    sns.heatmap(plot_data.corr(), annot=True, cmap="coolwarm", fmt=".2f", linewidths=0.5)
+    plt.title(plot_name)
+    plt.savefig(DataDirs.FIGURES / f"{plot_name}.png", dpi=300, bbox_inches='tight')
