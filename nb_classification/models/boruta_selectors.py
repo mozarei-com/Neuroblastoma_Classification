@@ -90,13 +90,11 @@ class BorutaRFSelector(_BorutaBase):
                  random_state=None,
                  verbose=0,
                  rf_n_estimators=300,
-                 rf_max_depth=None,
-                 rf_min_samples_split=2,
-                 rf_min_samples_leaf=1,
-                 rf_max_features='sqrt',
-                 rf_class_weight='balanced',
-                 rf_bootstrap=True,
-                 rf_criterion='gini'):
+                 rf_max_depth=5,
+                 rf_min_samples_split=4,
+                 rf_min_samples_leaf=2,
+                 rf_max_features=0.8,
+                 rf_class_weight='balanced'):
         super().__init__(n_estimators, max_iter, perc, two_step, 
                          multiclass, random_state, verbose)
         self.rf_n_estimators = rf_n_estimators
@@ -105,22 +103,18 @@ class BorutaRFSelector(_BorutaBase):
         self.rf_min_samples_leaf = rf_min_samples_leaf
         self.rf_max_features = rf_max_features
         self.rf_class_weight = rf_class_weight
-        self.rf_bootstrap = rf_bootstrap
-        self.rf_criterion = rf_criterion
 
     def _make_estimator(self):
-        return RandomForestClassifier(
+        kwargs = dict(
             n_estimators=self.rf_n_estimators,
             max_depth=self.rf_max_depth,
             min_samples_split=self.rf_min_samples_split,
             min_samples_leaf=self.rf_min_samples_leaf,
             max_features=self.rf_max_features,
             class_weight=self.rf_class_weight,
-            bootstrap=self.rf_bootstrap,
-            criterion=self.rf_criterion,
-            n_jobs=-1,
-            random_state=self.random_state,
-        )
+            random_state=self.random_state)
+        estimator = get_base_model(Models.RF, self.multiclass, **kwargs)
+        return estimator
 
 
 

@@ -7,21 +7,13 @@ from copy import deepcopy
 from itertools import product
 from functools import partial
 
-from sklearn.tree import DecisionTreeClassifier
-from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.linear_model import LogisticRegression, Lasso
-from sklearn.neighbors import KNeighborsClassifier
-from sklearn.naive_bayes import GaussianNB, MultinomialNB
-from sklearn.svm import SVC
-from xgboost import XGBClassifier
-from catboost import CatBoostClassifier
-from lightgbm import LGBMClassifier
-from sklearn.neural_network import MLPClassifier
-from sklearn.ensemble import VotingClassifier, StackingClassifier
+from sklearn.linear_model import Lasso
 from sklearn.model_selection import GridSearchCV, RepeatedStratifiedKFold
 from sklearn.feature_selection import SequentialFeatureSelector, \
     SelectFromModel, SelectKBest, chi2, mutual_info_classif
 from sklearn.pipeline import Pipeline
+from sklearn.feature_selection import RFE
+from sklearn.base import clone
 
 from nb_classification.models.classification_models import get_base_model, get_model_params_grid, \
     get_ensemble_model, get_ensemble_estimators, Models
@@ -75,48 +67,30 @@ class Classification:
                 perc=100,
                 random_state=random_state,
                 verbose=0),
-            Selectors.BFS: SequentialFeatureSelector(
-                estimator = backward_classifer,
-                n_features_to_select = n_features_to_select,
-                direction = 'backward',
-                scoring = 'f1_macro',
-                cv = 3, n_jobs = -1),
+            Selectors.BFS: Classification.get_backward_feature_selector(
+                backward_classifier=backward_classifer,
+                n_features_to_select=n_features_to_select,
+                multiclass=multiclass,
+                random_state=random_state),
             Selectors.PASSTHROUGH: 'passthrough'
         }
         
         if not feature_selection_method in feature_selection_map:
             raise ValueError(f"Feature selection method '{feature_selection_method}' is not recognized.")
         return feature_selection_map[feature_selection_method]
+    
 
-
-
-    # @staticmethod
-    # def get_base_model(model_name: str, multiclass: bool,
-    #                    random_state: int = RANDOM_STATE):
-    #     model_map = {
-    #         Models.CART: DecisionTreeClassifier(random_state=random_state, 
-    #                                        max_depth = 5, min_samples_leaf = 5),
-    #         Models.RF: RandomForestClassifier(n_estimators = 50, random_state=random_state, 
-    #                                                 max_depth = 5, min_samples_leaf = 5),
-    #         Models.LR: LogisticRegression(max_iter=500, random_state=random_state, C = 0.5),
-    #         Models.KNN: KNeighborsClassifier(n_neighbors = 5),
-    #         Models.GNB: GaussianNB(var_smoothing = 1e-09),
-    #         Models.MNB: MultinomialNB(alpha = 1),
-    #         Models.SVC: SVC(C = 1, probability = True),
-    #         Models.GB: GradientBoostingClassifier(learning_rate = 0.1),
-    #         Models.XGB: XGBClassifier(n_estimators = 300, tree_method = 'hist', eval_metric = 'aucpr',
-    #                                   learning_rate = 0.1, max_depth = 5, min_child_weight = 1, 
-    #                                   gamma = 0.25, subsample = 0.95, colsample_bytree = 0.8, 
-    #                                   reg_lambda = 1.5, random_state = random_state),
-    #         Models.CAT: CatBoostClassifier(iterations=300, depth=6, learning_rate=0.1,
-    #             random_state=random_state, verbose=False, loss_function='Logloss'),
-    #         Models.LGBM: LGBMClassifier(n_estimators=300, learning_rate=0.05, min_child_samples = 5,
-    #                                    random_state=random_state),
-    #         Models.MLP: MLPClassifier(hidden_layer_sizes = 100, random_state = random_state),
-    #     }
-    #     if not model_name in model_map:
-    #         raise ValueError(f"Model '{model_name}' is not recognized.")
-    #     return model_map[model_name]
+    @staticmethod
+    def get_backward_feature_selector(backward_classifier: Any,
+                                      n_features_to_select: int = 10,
+                                      multiclass: bool = False,
+                                      random_state: int = RANDOM_STATE):
+        est = clone(backward_classifier)
+        has_imp = hasattr(est, "feature_importances_") or hasattr(est, "coef_")
+        if not has_imp:
+            est = get_base_model(Models.RF, multiclass=multiclass, random_state=RANDOM_STATE)
+        step = 0.2 if n_features_to_select >= 15 else 0.1
+        return RFE(estimator=est, n_features_to_select=n_features_to_select, step=step)
 
 
     @staticmethod
@@ -126,8 +100,8 @@ class Classification:
             Selectors.LASSO: {'max_features': [12, 15, 20]},
             Selectors.CHI2: {'k': [12, 15, 20]},
             Selectors.MI: {'k': [12, 15, 20]},
-            Selectors.RF: {'rf_max_depth': [5], 'rf_min_samples_leaf': [3]},
-            Selectors.XGB: {'xgb_max_depth': [5], 'xgb_learning_rate': [0.1]},
+            Selectors.RF: {},
+            Selectors.XGB: {},
             Selectors.BFS: {'n_features_to_select': [12, 15, 20]},
             Selectors.PASSTHROUGH: {}
         }

@@ -20,7 +20,9 @@ from nb_classification.settings.settings import RANDOM_STATE, TARGET_VARIABLE
 def get_default_params(model_name, *, random_state, multiclass: bool):
     base = {
         Models.CART: dict(random_state=random_state, max_depth=5, min_samples_leaf=5),
-        Models.RF: dict(n_estimators=50, random_state=random_state, max_depth=5, min_samples_leaf=5),
+        Models.RF: dict(n_estimators=300, max_depth=5, class_weight='balanced', 
+                        min_samples_leaf=2, min_samples_split = 4, max_features=0.8,
+                        oob_score=True, ccp_alpha = 0.001, n_jobs = -1, random_state=random_state),
         Models.LR: dict(max_iter=500, random_state=random_state, C=0.5),
         Models.KNN: dict(n_neighbors=5),
         Models.GNB: dict(var_smoothing=1e-9),
@@ -73,9 +75,10 @@ def get_base_model(model_name, multiclass: bool,
 
 def get_model_params_grid(model_name: str, multiclass: bool = False):
     param_map = {
-        Models.CART: {'max_depth': [5, 6, 7], 'min_samples_leaf': [3, 4, 5]},
-        Models.RF: {'n_estimators': [50, 100], 'max_depth': [5, 6, 7], 
-                          'min_samples_leaf': [3, 4, 5]},
+        Models.CART: {'max_depth': [5, 6, 7], 'min_samples_leaf': [2, 3],
+                      'min_samples_split': [4, 5]},
+        Models.RF: {'max_depth': [4, 6], 'min_samples_leaf': [1, 2],
+                     'min_samples_split': [3, 4], 'max_features': [0.8, 'sqrt']},
         Models.LR: {'max_iter': [100, 500], 'C': np.arange(0.5, 1, 0.1)},
         Models.KNN: {'n_neighbors': [4, 5, 6]},
         Models.GNB: {'var_smoothing': [1e-08, 1e-09, 1e-10]},
