@@ -4,6 +4,8 @@ import pandas as pd
 from typing import Dict, List, Any, Tuple
 from sklearn.feature_selection import mutual_info_classif
 
+from nb_classification.models.classification_models import Models
+
 
 def to_nested_params(best_params: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     out = {"classifier": {}, "feature_selection": {}}
@@ -108,7 +110,7 @@ def load_registry(jsonl_path: str) -> List[Dict[str, Any]]:
     if not os.path.exists(jsonl_path): return []
     with open(jsonl_path, "r", encoding="utf-8") as f:
         entries = [json.loads(l) for l in f if l.strip()]
-        base_entries = [e for e in entries if e["meta"]["model"] not in ["Voting", "Stacking"]]
+        base_entries = [e for e in entries if e["meta"]["model"] not in [Models.VHE, Models.SHE]]
         return base_entries
 
 def best_per_model(entries: List[dict], set_name="test", metric="Average Score") -> List[dict]:

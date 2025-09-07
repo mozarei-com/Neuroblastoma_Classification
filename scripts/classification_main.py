@@ -14,10 +14,10 @@ imputation_methods = ['MICE', 'KNN']
 balancing_methods = ['SMOTENC', 'passthrough']
 feature_selection_methods = [Selectors.LASSO, Selectors.CHI2, Selectors.MI, Selectors.PASSTHROUGH]
 # feature_selection_methods = [Selectors.RF]
-# model_list = [Models.CART, Models.LR, Models.RF, Models.KNN, Models.GNB,
-#               Models.MNB, Models.SVC, Models.GB, Models.XGB, Models.CAT,
-#               Models.LGBM, Models.MLP]
-model_list = [Models.XGB, Models.RF]
+# model_list = [Models.CART, Models.LR, Models.RF, Models.KNN, Models.SVC, 
+            #   Models.GB, Models.XGB, Models.CAT, Models.LGBM, Models.MLP,
+#               Models.VHE, Models.SHE]
+model_list = [Models.LGBM]
 
 var_types = get_variable_types()
 

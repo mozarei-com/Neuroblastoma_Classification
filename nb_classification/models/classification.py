@@ -10,7 +10,7 @@ from functools import partial
 from sklearn.linear_model import Lasso
 from sklearn.model_selection import GridSearchCV, RepeatedStratifiedKFold
 from sklearn.feature_selection import SequentialFeatureSelector, \
-    SelectFromModel, SelectKBest, chi2, mutual_info_classif
+    SelectFromModel, SelectKBest, chi2, mutual_info_classif, VarianceThreshold
 from sklearn.pipeline import Pipeline
 from sklearn.feature_selection import RFE
 from sklearn.base import clone
@@ -42,12 +42,9 @@ class Classification:
                              multiclass: bool = False,
                              random_state: int = RANDOM_STATE):
         feature_selection_map = {
-            # Selectors.LASSO: SelectFromModel(
-            #     estimator=LogisticRegression(penalty='l1', solver = 'lbfgs',
-            #                                  C=0.3, random_state=random_state),
-            #     threshold='mean'),
             Selectors.LASSO: SelectFromModel(
-                estimator=Lasso(alpha=0.1, random_state=random_state),
+                estimator=get_base_model(Models.LR, multiclass=multiclass, 
+                random_state=random_state, penalty='l1'),
                 threshold='mean'),
             Selectors.CHI2: SelectKBest(
                 score_func=chi2,
@@ -143,6 +140,7 @@ class Classification:
         
         model_pipeline = Pipeline([
                 ('onehot_transformer', onehot_transformer),
+                # ('prefilter_constant', VarianceThreshold(threshold=0.00)),
                 ('feature_selection', feature_selection_model),
                 ('classifier', classifier_model)])
 
@@ -235,10 +233,8 @@ class Classification:
         shap_explain: bool = False,
         random_state: int = RANDOM_STATE):
 
-        evaluation_results = initialize_evaluation_data_dict(imputation_methods,
-                                                                            balancing_methods, 
-                                                                            feature_selection_methods,
-                                                                            model_list)
+        evaluation_results = initialize_evaluation_data_dict(model_list,imputation_methods,
+                                                             balancing_methods, feature_selection_methods)
 
         progress_bar = tqdm(total=len(evaluation_results['train']), desc="Iterative Evaluation")
         registry = RegistryBuffer(DataDirs.CLASSIFICATION / f"{target_variable}_model_registry.jsonl")        

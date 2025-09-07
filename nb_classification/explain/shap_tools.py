@@ -139,34 +139,42 @@ def _select_X(X: pd.DataFrame, selector, encoder):
 
 def _background(X: pd.DataFrame, m: int = 200, seed: int = RANDOM_STATE):
     """
-    Build a compact background dataset for SHAP explainers.
-
-    We cap the number of k-means clusters to the number of *distinct* rows to
-    avoid sklearn's 'distinct clusters smaller than n_clusters' warning.
+    Build a compact *array/DataFrame* background set for SHAP.
+    Ensures we never return a legacy DenseData object (which is not callable
+    in new SHAP explainers), avoiding the 'DenseData object is not callable' crash.
     """
     n = min(m, len(X))
     try:
         distinct = int(pd.DataFrame(X).drop_duplicates().shape[0])
         n_clusters = max(1, min(n, distinct))
-        if n_clusters <= 1:
+        if n_clusters > 1:
+            bg = shap.kmeans(X, n_clusters)
+            data = getattr(bg, "data", bg)  # unwrap DenseData if present
+        else:
             raise ValueError("too few distinct rows")
-        return shap.kmeans(X, n_clusters)
     except Exception:
         rs = np.random.RandomState(seed)
         idx = rs.choice(len(X), min(n, len(X)), replace=False)
-        return X.iloc[idx] if isinstance(X, pd.DataFrame) else X[idx]
+        data = X.iloc[idx] if isinstance(X, pd.DataFrame) else np.asarray(X)[idx]
+    arr = np.asarray(data)
+    cols = list(getattr(X, "columns", [f"f{i}" for i in range(arr.shape[1])]))
+    return pd.DataFrame(arr, columns=cols)
 
 
 def _explainer(model, bg):
-    """Choose an appropriate SHAP explainer."""
+    """
+    Choose the right SHAP explainer and always pass a *masker* (Independent)
+    for non-tree models to be compatible with recent SHAP versions.
+    """
     if _is_tree(model):
         return shap.TreeExplainer(model)
     if isinstance(model, LogisticRegression):
         try:
-            return shap.LinearExplainer(model, bg)
+            return shap.LinearExplainer(model, np.asarray(bg))
         except Exception:
             pass
-    return shap.Explainer(lambda D: model.predict_proba(D), bg)
+    masker = shap.maskers.Independent(np.asarray(bg))
+    return shap.Explainer(lambda D: model.predict_proba(D), masker)
 
 
 def _shap_call(explainer, X):
@@ -288,19 +296,27 @@ def _explain_simple(model, Xs, y, out_dir: Path, prefix: str, top: int, bg_size:
 
 
 def _handle_ensemble(clf, Xs, y, out_dir: Path, top_k: int, max_bg: int):
-    """Explain base estimators of an ensemble and save aggregated importances."""
+    """Explain base estimators of an ensemble and save aggregated importances.
+    Works for sklearn where `estimators_` is a list of estimators (not tuples),
+    and also supports `named_estimators_`."""
+    ests = []
     if hasattr(clf, "estimators_"):
-        estimators = [e for _, e in clf.estimators_]
+        base = getattr(clf, "estimators_", [])
+        ests = [e for e in base] if (not base or not isinstance(base[0], tuple)) else [e for _, e in base]
     elif hasattr(clf, "named_estimators_"):
-        estimators = [e for _, e in clf.named_estimators_.items()]
-    else:
-        estimators = []
+        ests = list(getattr(clf, "named_estimators_").values())
+
     imps = []
-    for i, est in enumerate(estimators):
-        imp = _explain_simple(est, Xs, y, out_dir / f"base_{i}_{est.__class__.__name__}", "base", top_k, max_bg)
+    for i, est in enumerate(ests):
+        imp = _explain_simple(est, Xs, y,
+                              out_dir / f"base_{i}_{est.__class__.__name__}",
+                              "base", top_k, max_bg)
         imps.append(imp)
     if imps:
-        pd.concat(imps, axis=1).mean(1).sort_values().to_csv(out_dir / "aggregated_importance.csv")
+        (pd.concat(imps, axis=1)
+           .mean(1)
+           .sort_values(ascending=False)
+           .to_csv(out_dir / "aggregated_importance.csv"))
 
 
 def _out_base(meta: dict) -> Path:
@@ -310,23 +326,27 @@ def _out_base(meta: dict) -> Path:
 
 
 def explain_pipeline(pipe, data_dict: dict, meta: dict, top_k: int = 20, max_bg: int = 200):
-    """
-    Generate SHAP explanations for a fitted model pipeline.
+    """Best-effort SHAP for a fitted pipeline. Never breaks the workflow."""
+    try:
+        clf, selector, encoder = _extract(pipe); base = _out_base(meta)
+        for set_name, sets in data_dict.items():
+            try:
+                X, y = sets.values()
+                Xs, _ = _select_X(X, selector=selector, encoder=encoder)
+                out = _ensure_dir(base / set_name)
+                if isinstance(clf, (VotingClassifier, StackingClassifier)):
+                    _handle_ensemble(clf, Xs, y, out, top_k, max_bg)
+                else:
+                    _explain_simple(clf, Xs, y, out, "model", top_k, max_bg)
+            except Exception as e:
+                (base / "shap_errors.txt").parent.mkdir(parents=True, exist_ok=True)
+                with open(base / "shap_errors.txt", "a", encoding="utf-8") as fh:
+                    fh.write(f"[{set_name}] {type(e).__name__}: {e}\n")
+    except Exception as e:
+        try:
+            p = _out_base(meta); p.parent.mkdir(parents=True, exist_ok=True)
+            with open(p / "shap_errors.txt", "a", encoding="utf-8") as fh:
+                fh.write(f"[fatal] {type(e).__name__}: {e}\n")
+        except Exception:
+            pass
 
-    This encodes features using the pipeline's 'onehot_transformer' step, then
-    applies the 'feature_selection' step, matching your new pipeline order and
-    avoiding selector mask/shape mismatches. Plots use a non-interactive
-    backend to be thread-safe (no Tkinter).
-    """
-    clf, selector, encoder = _extract(pipe)
-    base = _out_base(meta)
-
-    for set_name, sets in data_dict.items():
-        X, y = sets.values()
-        Xs, _ = _select_X(X, selector=selector, encoder=encoder)
-        out = _ensure_dir(base / set_name)
-
-        if isinstance(clf, (VotingClassifier, StackingClassifier)):
-            _handle_ensemble(clf, Xs, y, out, top_k, max_bg)
-        else:
-            _explain_simple(clf, Xs, y, out, "model", top_k, max_bg)

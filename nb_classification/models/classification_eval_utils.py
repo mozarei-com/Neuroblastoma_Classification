@@ -80,18 +80,18 @@ def calculate_metrics_multi_sets(model_pipeline, data_dict, multiclass: bool = F
     return evaluation_results
 
 
-def initialize_evaluation_data_dict(imputation_methods: List[str],
-                                balancing_methods: List[str],
-                                feature_selection_methods: List[str],
-                                model_list: List[str]):
+def initialize_evaluation_data_dict(model_list: List[str],
+                                    imputation_methods: List[str],
+                                    balancing_methods: List[str],
+                                    feature_selection_methods: List[str]):
     evaluation_data_dict = {}
     for set_name in ['train', 'test']:
-        evaluation_data_dict[set_name] = pd.DataFrame(product(imputation_methods, balancing_methods,
-                                                              feature_selection_methods, model_list),
-                                                              columns = ['Imputation', 
+        evaluation_data_dict[set_name] = pd.DataFrame(product(model_list, imputation_methods, balancing_methods,
+                                                              feature_selection_methods),
+                                                              columns = ['Model',
+                                                                         'Imputation', 
                                                                          'Balancing',
-                                                                         'Feature Selection',
-                                                                         'Model'])
+                                                                         'Feature Selection'])
     return evaluation_data_dict
 
 

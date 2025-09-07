@@ -19,33 +19,48 @@ from nb_classification.settings.settings import RANDOM_STATE, TARGET_VARIABLE
 
 def get_default_params(model_name, *, random_state, multiclass: bool):
     base = {
-        Models.CART: dict(random_state=random_state, max_depth=5, min_samples_leaf=5),
+        Models.CART: dict(criterion='gini', max_depth=5, min_samples_leaf=2,
+                          min_samples_split=5, class_weight='balanced', random_state=random_state),
         Models.RF: dict(n_estimators=300, max_depth=5, class_weight='balanced', 
                         min_samples_leaf=2, min_samples_split = 4, max_features=0.8,
                         oob_score=True, ccp_alpha = 0.001, n_jobs = -1, random_state=random_state),
-        Models.LR: dict(max_iter=500, random_state=random_state, C=0.5),
-        Models.KNN: dict(n_neighbors=5),
+        Models.LR: dict(max_iter=500, C=0.3, solver='saga', class_weight='balanced', 
+                        penalty='l2', n_jobs=-1, random_state=random_state),
+        Models.KNN: dict(n_neighbors=7, weights='distance', p=1, n_jobs=-1),
         Models.GNB: dict(var_smoothing=1e-9),
         Models.MNB: dict(alpha=1),
-        Models.SVC: dict(C=1, probability=True),
-        Models.GB: dict(learning_rate=0.1),
+        Models.SVC: dict(C=1, probability=True, random_state=random_state),
+        Models.GB: dict(n_estimators=300, learning_rate=0.1, max_depth=5,
+                        subsample=0.95),
+        Models.CAT: dict(iterations=500, depth=4, learning_rate=0.03, loss_function='Logloss', 
+                         l2_leaf_reg=5.0, auto_class_weights='Balanced', min_data_in_leaf=5, 
+                         colsample_bylevel=0.8, random_strength=3, od_type='Iter', 
+                         od_wait=20, verbose=False, allow_writing_files=False, 
+                         random_state=random_state),
         Models.XGB: dict(n_estimators=300, tree_method='hist', eval_metric='aucpr',
                         learning_rate=0.1, max_depth=5, min_child_weight=1,
                         gamma=0.25, subsample=0.95, colsample_bytree=0.8,
                         reg_lambda=1.5, random_state=random_state),
-        Models.CAT: dict(iterations=300, depth=6, learning_rate=0.1,
-                        random_state=random_state, verbose=False, loss_function='Logloss'),
-        Models.LGBM: dict(n_estimators=300, learning_rate=0.05, min_child_samples=5,
-                        random_state=random_state),
-        Models.MLP: dict(hidden_layer_sizes=100, random_state=random_state),
+        Models.LGBM: dict(max_depth=4, learning_rate=0.1, n_estimators=300, objective='binary', 
+                          class_weight='balanced', min_child_weight=1, min_child_samples=1,
+                          subsample=0.95, colsample_bytree=0.8, reg_lambda=1.5,
+                          random_state=random_state, n_jobs=-1),
+        Models.MLP: dict(hidden_layer_sizes=(100,), alpha=0.01, learning_rate='constant', 
+                         learning_rate_init=0.001, max_iter=200, early_stopping=False, 
+                         random_state=random_state),
     }
     if multiclass:
-        if model_name == Models.LR:
-            base[Models.LR].setdefault("multi_class", "auto")
         if model_name == Models.XGB:
             base[Models.XGB].setdefault("objective", "multi:softprob")
         if model_name == Models.LGBM:
             base[Models.LGBM].setdefault("objective", "multiclass")
+        if model_name == Models.CAT:
+            base[Models.CAT].update(loss_function='MultiClass')
+        if model_name == Models.LR:
+            base[Models.LR].update(max_iter=2000)
+    else:
+        if model_name == Models.CAT:
+            base[Models.CAT].update(subsample=0.95, thread_count=1)
     return base[model_name]
 
 
@@ -76,28 +91,32 @@ def get_base_model(model_name, multiclass: bool,
 def get_model_params_grid(model_name: str, multiclass: bool = False):
     param_map = {
         Models.CART: {'max_depth': [5, 6, 7], 'min_samples_leaf': [2, 3],
+                      'criterion': ['gini', 'entropy'], 'class_weight': ['balanced', None],
                       'min_samples_split': [4, 5]},
         Models.RF: {'max_depth': [4, 6], 'min_samples_leaf': [1, 2],
                      'min_samples_split': [3, 4], 'max_features': [0.8, 'sqrt']},
-        Models.LR: {'max_iter': [100, 500], 'C': np.arange(0.5, 1, 0.1)},
-        Models.KNN: {'n_neighbors': [4, 5, 6]},
-        Models.GNB: {'var_smoothing': [1e-08, 1e-09, 1e-10]},
-        Models.MNB: {'alpha': [0.1, 1, 10]},
-        Models.SVC: {'C': [0.1, 1, 10]},
-        Models.GB: {'learning_rate': [0.01, 0.1, 0.3]},
+        Models.LR: {'solver': ['saga'], 'max_iter': [300, 500, 800], 
+                    'C': [0.3, 0.5, 1, 3], 'class_weight': ['balanced', None]},
+        Models.KNN: {'n_neighbors': [3, 5, 7, 9], 'p': [1, 2],
+                     'weights': ['uniform', 'distance']},
+        Models.GNB: {'var_smoothing': list(np.logspace(-12, -6, 7))},
+        Models.MNB: {'alpha': list(np.unique(np.concatenate([np.logspace(-3, 1, 9)]))),
+                     'fit_prior': [True, False]},
+        Models.SVC: {'kernel': ['rbf', 'linear'], 'gamma': ['scale', 'auto'],
+                     'class_weight': [None, 'balanced'], 'C': [0.1, 1, 10, 100]},
+        Models.GB: {'learning_rate': [0.03, 0.05, 0.1], 'max_depth' : [4, 6],
+                    'subsample': [0.7, 0.95], 'max_features': [0.8, 'sqrt']},
+        Models.CAT: {'depth': [4, 5], 'learning_rate': [0.03, 0.06], 
+                    'random_strength': [3, 7], 'l2_leaf_reg': [16, 32]},
         Models.XGB: {'learning_rate': [0.03, 0.05, 0.1], 'max_depth': [4, 6],
                     #  'tree_method': ['hist', 'auto'], 'eval_metric': ['aucpr', 'logloss'],
                     #  'min_child_weight': [1, 3], 'gamma': [0.25, 1],
                     #  'subsample': [0.9, 0.95], 'colsample_bytree': [0.8, 0.9],
                      'reg_lambda': [1.5, 3]},
-        Models.CAT: {'depth': [4, 6, 8],
-                     'iterations': [300, 600],
-                     'learning_rate': [0.03, 0.1]},
-        Models.LGBM: {'num_leaves': [7, 15],
-                     'learning_rate': [0.03, 0.05, 0.1],
-                     'max_depth': [5, 6, 7],
-                     "lambda_l2": [0, 5]},
-        Models.MLP: {'hidden_layer_sizes': [10, 50, 100]},
+        Models.LGBM: {'learning_rate': [0.03, 0.05, 0.1], 'max_depth': [4, 6],
+                     "reg_lambda": [1.5, 3]},
+        Models.MLP: {'hidden_layer_sizes': [(10,), (50,), (100,)],
+                     'alpha': [0.01, 0.03, 0.1]},
         Models.VHE: {'voting': ['soft', 'hard']},
         Models.SHE: {'passthrough': [True, False]}
     }
@@ -144,9 +163,9 @@ class Models:
     MNB = 'Multinominal NB'
     SVC = 'SVC'
     GB = 'Gradient Boosting'
-    XGB = 'XGBoost'
     CAT = 'CatBoost'
-    MLP = 'MLP'
+    XGB = 'XGBoost'
     LGBM = 'LightGBM'
+    MLP = 'MLP'
     VHE = 'Voting Ensemble'
     SHE = 'Stacking Ensemble'
