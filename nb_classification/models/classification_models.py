@@ -24,7 +24,7 @@ def get_default_params(model_name, *, random_state, multiclass: bool):
         Models.RF: dict(n_estimators=300, max_depth=5, class_weight='balanced', 
                         min_samples_leaf=2, min_samples_split = 4, max_features=0.8,
                         oob_score=True, ccp_alpha = 0.001, n_jobs = -1, random_state=random_state),
-        Models.LR: dict(max_iter=500, C=0.3, solver='saga', class_weight='balanced', 
+        Models.LR: dict(max_iter=2000, C=0.3, solver='saga', class_weight='balanced', 
                         penalty='l2', n_jobs=-1, random_state=random_state),
         Models.KNN: dict(n_neighbors=7, weights='distance', p=1, n_jobs=-1),
         Models.GNB: dict(var_smoothing=1e-9),
@@ -53,11 +53,9 @@ def get_default_params(model_name, *, random_state, multiclass: bool):
         if model_name == Models.XGB:
             base[Models.XGB].setdefault("objective", "multi:softprob")
         if model_name == Models.LGBM:
-            base[Models.LGBM].setdefault("objective", "multiclass")
+            base[Models.LGBM].update(objective="multiclass")
         if model_name == Models.CAT:
             base[Models.CAT].update(loss_function='MultiClass')
-        if model_name == Models.LR:
-            base[Models.LR].update(max_iter=2000)
     else:
         if model_name == Models.CAT:
             base[Models.CAT].update(subsample=0.95, thread_count=1)
@@ -117,7 +115,7 @@ def get_model_params_grid(model_name: str, multiclass: bool = False):
                      "reg_lambda": [1.5, 3]},
         Models.MLP: {'hidden_layer_sizes': [(10,), (50,), (100,)],
                      'alpha': [0.01, 0.03, 0.1]},
-        Models.VHE: {'voting': ['soft', 'hard']},
+        Models.VHE: {'voting': ['soft'] if multiclass else ['soft', 'hard']},
         Models.SHE: {'passthrough': [True, False]}
     }
     if not model_name in param_map:
