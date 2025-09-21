@@ -7,7 +7,7 @@ import matplotlib.pyplot as plt
 from itertools import product
 from sklearn.metrics import (
     confusion_matrix, accuracy_score, recall_score, precision_score,
-    f1_score, roc_auc_score, make_scorer
+    f1_score, roc_auc_score, make_scorer, roc_curve, auc
 )
 
 from typing import List
@@ -179,4 +179,121 @@ def save_confusion_matrices_for_sets(model_pipeline, data_dict, meta: dict):
         stem_te = f"confusion_matrix__{'_'.join(map(str, components))}__test"
         _save_cm_csv(cm_te, stem_te)
         _save_cm_plot(cm_te, stem_te)
+
+
+def _plot_and_save_roc_binary(y_true, scores, stem: str):
+    """Plot binary ROC curve and save PNG."""
+    out_png = Path(DataDirs.FIGURES) / "ROC" / f"{stem}.png"
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    fpr, tpr, _ = roc_curve(y_true, scores)
+    roc_auc = auc(fpr, tpr)
+    fig, ax = plt.subplots(figsize=(6, 5))
+    ax.plot(fpr, tpr, color="C0", lw=2, label=f"ROC curve (AUC = {roc_auc:.3f})")
+    ax.plot([0, 1], [0, 1], color="gray", lw=1, linestyle="--")
+    ax.set_xlim([0.0, 1.0])
+    ax.set_ylim([0.0, 1.05])
+    ax.set_xlabel("False Positive Rate")
+    ax.set_ylabel("True Positive Rate")
+    ax.set_title("ROC Curve")
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    fig.savefig(out_png.as_posix(), dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return out_png
+
+
+def _plot_and_save_roc_ovr(y_true, scores_2d, class_names, stem: str):
+    """Plot One-vs-Rest ROC curves per class and macro-average, save PNG."""
+    out_png = Path(DataDirs.FIGURES) / "ROC" / f"{stem}.png"
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+
+    fig, ax = plt.subplots(figsize=(7, 6))
+    aucs = []
+    for idx, cls in enumerate(class_names):
+        fpr, tpr, _ = roc_curve((y_true == idx).astype(int), scores_2d[:, idx])
+        roc_auc = auc(fpr, tpr)
+        aucs.append(roc_auc)
+        ax.plot(fpr, tpr, lw=1.5, label=f"{cls} (AUC={roc_auc:.3f})")
+    # chance
+    ax.plot([0, 1], [0, 1], color="gray", lw=1, linestyle="--")
+    if aucs:
+        ax.plot([], [], ' ', label=f"Macro AUC={np.mean(aucs):.3f}")
+    ax.set_xlim([0.0, 1.0])
+    ax.set_ylim([0.0, 1.05])
+    ax.set_xlabel("False Positive Rate")
+    ax.set_ylabel("True Positive Rate")
+    ax.set_title("One-vs-Rest ROC Curves")
+    ax.legend(loc="lower right", fontsize=8, ncol=1)
+    fig.tight_layout()
+    fig.savefig(out_png.as_posix(), dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return out_png
+
+
+def save_roc_curves_for_sets(model_pipeline, data_dict, meta: dict):
+    """Compute and save ROC curves (PNG) for train/test sets.
+
+    Handles binary and multiclass (OvR) by inspecting the number of classes.
+    Prefers predict_proba; falls back to decision_function. Skips silently if neither.
+    """
+    from sklearn.preprocessing import LabelEncoder
+
+    train = data_dict.get('train', {})
+    test = data_dict.get('test', {})
+    Xtr, ytr = train.get('X'), train.get('y')
+    Xte, yte = test.get('X'), test.get('y')
+
+    components = [
+        meta.get('target'),
+        meta.get('model'),
+        meta.get('imputation'),
+        meta.get('balancing'),
+        meta.get('feature_selection'),
+    ]
+
+    def _scores_from_model(model, X):
+        try:
+            if hasattr(model, 'predict_proba'):
+                return model.predict_proba(X)
+            if hasattr(model, 'decision_function'):
+                return model.decision_function(X)
+        except Exception:
+            return None
+        return None
+
+    # Train set
+    if Xtr is not None and ytr is not None:
+        le = LabelEncoder().fit(ytr)
+        y_enc = le.transform(ytr)
+        scores = _scores_from_model(model_pipeline, Xtr)
+        if scores is not None:
+            stem_tr = f"roc__{'_'.join(map(str, components))}__train"
+            if len(le.classes_) == 2:
+                # if 1D, ensure it's the positive class score
+                if getattr(scores, 'ndim', 1) == 2:
+                    pos_scores = scores[:, 1]
+                else:
+                    pos_scores = scores
+                _plot_and_save_roc_binary(y_enc, pos_scores, stem_tr)
+            else:
+                # ensure 2D scores
+                scores2d = scores if getattr(scores, 'ndim', 1) == 2 else np.column_stack([scores, -scores])
+                _plot_and_save_roc_ovr(y_enc, scores2d, le.classes_, stem_tr)
+
+    # Test set
+    if Xte is not None and yte is not None:
+        le2 = LabelEncoder().fit(ytr if ytr is not None else yte)
+        yte_enc = le2.transform(yte)
+        scores_te = _scores_from_model(model_pipeline, Xte)
+        if scores_te is not None:
+            stem_te = f"roc__{'_'.join(map(str, components))}__test"
+            if len(le2.classes_) == 2:
+                if getattr(scores_te, 'ndim', 1) == 2:
+                    pos_scores_te = scores_te[:, 1]
+                else:
+                    pos_scores_te = scores_te
+                _plot_and_save_roc_binary(yte_enc, pos_scores_te, stem_te)
+            else:
+                scores2d_te = scores_te if getattr(scores_te, 'ndim', 1) == 2 else np.column_stack([scores_te, -scores_te])
+                _plot_and_save_roc_ovr(yte_enc, scores2d_te, le2.classes_, stem_te)
 
