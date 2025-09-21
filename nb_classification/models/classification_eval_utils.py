@@ -1,5 +1,8 @@
 import numpy as np
 import pandas as pd
+from pathlib import Path
+import seaborn as sns
+import matplotlib.pyplot as plt
 
 from itertools import product
 from sklearn.metrics import (
@@ -102,4 +105,78 @@ def save_evaluation_results(evaluation_results_dict, target_variable: str = TARG
         datetime_str = now(str_output=True)
         set_data.to_csv(DataDirs.RESULTS / f'{file_name}.csv', index = True)
         set_data.to_csv(DataDirs.RESULTS_ARCHIVE / f"{file_name}_{datetime_str}.csv", index = True)
+
+
+def _make_label_order(train_y, test_y):
+    """Return stable label order from train+test targets."""
+    if test_y is None:
+        return list(pd.Index(train_y).unique())
+    return list(pd.Index(train_y).append(pd.Index(test_y)).unique())
+
+
+def _confusion_df(y_true, y_pred, labels):
+    """Confusion matrix as DataFrame with labeled axes."""
+    cm = confusion_matrix(y_true, y_pred, labels=labels)
+    return pd.DataFrame(cm, index=pd.Index(labels, name="Actual"), columns=pd.Index(labels, name="Predicted"))
+
+
+def _save_cm_csv(cm_df: pd.DataFrame, stem: str):
+    """Save confusion matrix CSV to results and archive."""
+    timestamp = now(str_output=True)
+    out_csv = Path(DataDirs.RESULTS) / f"{stem}.csv"
+    out_csv_arch = Path(DataDirs.RESULTS_ARCHIVE) / f"{stem}_{timestamp}.csv"
+    cm_df.to_csv(out_csv)
+    cm_df.to_csv(out_csv_arch)
+    return out_csv
+
+
+def _save_cm_plot(cm_df: pd.DataFrame, stem: str):
+    """Save confusion matrix heatmap PNG to figures/ConfusionMatrix."""
+    out_png = Path(DataDirs.FIGURES) / "ConfusionMatrix" / f"{stem}.png"
+    out_png.parent.mkdir(parents=True, exist_ok=True)
+    h = max(4, min(12, 0.6 * len(cm_df.index)))
+    w = max(4, min(12, 0.6 * len(cm_df.columns)))
+    fig, ax = plt.subplots(figsize=(w, h))
+    sns.heatmap(cm_df, annot=True, fmt="d", cmap="Blues", cbar=False, linewidths=0.5, linecolor="white", ax=ax)
+    ax.set_title("Confusion Matrix")
+    ax.set_ylabel("Actual")
+    ax.set_xlabel("Predicted")
+    fig.tight_layout()
+    fig.savefig(out_png.as_posix(), dpi=300, bbox_inches="tight")
+    plt.close(fig)
+    return out_png
+
+
+def save_confusion_matrices_for_sets(model_pipeline, data_dict, meta: dict):
+    """Compute and save confusion matrices (CSV + PNG) for train/test sets.
+
+    meta expects keys: target, model, imputation, balancing, feature_selection.
+    """
+    train = data_dict.get('train', {})
+    test = data_dict.get('test', {})
+    Xtr, ytr = train.get('X'), train.get('y')
+    Xte, yte = test.get('X'), test.get('y')
+    labels = _make_label_order(ytr, yte if yte is not None else None)
+
+    components = [
+        meta.get('target'),
+        meta.get('model'),
+        meta.get('imputation'),
+        meta.get('balancing'),
+        meta.get('feature_selection'),
+    ]
+
+    if Xtr is not None and ytr is not None:
+        y_pred_tr = model_pipeline.predict(Xtr)
+        cm_tr = _confusion_df(ytr, y_pred_tr, labels)
+        stem_tr = f"confusion_matrix__{'_'.join(map(str, components))}__train"
+        _save_cm_csv(cm_tr, stem_tr)
+        _save_cm_plot(cm_tr, stem_tr)
+
+    if Xte is not None and yte is not None:
+        y_pred_te = model_pipeline.predict(Xte)
+        cm_te = _confusion_df(yte, y_pred_te, labels)
+        stem_te = f"confusion_matrix__{'_'.join(map(str, components))}__test"
+        _save_cm_csv(cm_te, stem_te)
+        _save_cm_plot(cm_te, stem_te)
 

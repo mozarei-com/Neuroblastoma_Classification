@@ -23,7 +23,7 @@ from nb_classification.utils.pipeline_tracking import RegistryBuffer, make_regis
     load_registry, best_per_model, select_top_n_models
 from nb_classification.models.boruta_selectors import BorutaRFSelector, BorutaXGBSelector
 from nb_classification.models.classification_eval_utils import calculate_metrics_multi_sets, \
-    initialize_evaluation_data_dict, save_evaluation_results
+    initialize_evaluation_data_dict, save_evaluation_results, save_confusion_matrices_for_sets
 from nb_classification.explain.shap_tools import explain_pipeline
 from nb_classification.explain.tree_export import export_best_cart_png
 
@@ -285,6 +285,12 @@ class Classification:
             metrics_payload = {"train": results['train'].to_dict(), "test": results['test'].to_dict()}
             entry = make_registry_entry(meta, best_pipe, Xtr, ytr, best_params, metrics_payload)
             registry.add(entry)
+
+            # save confusion matrices (CSV + PNG)
+            try:
+                save_confusion_matrices_for_sets(best_pipe, preprocessed_data, meta)
+            except Exception as e:
+                logger.warning(f"Failed to save confusion matrices: {e}")
 
             progress_bar.update(1)
             
