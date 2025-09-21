@@ -25,6 +25,7 @@ from nb_classification.models.boruta_selectors import BorutaRFSelector, BorutaXG
 from nb_classification.models.classification_eval_utils import calculate_metrics_multi_sets, \
     initialize_evaluation_data_dict, save_evaluation_results
 from nb_classification.explain.shap_tools import explain_pipeline
+from nb_classification.explain.tree_export import export_best_cart_png
 
 from nb_classification.settings.settings import DataDirs, TARGET_VARIABLE, RANDOM_STATE
 from nb_classification.utils.datetime_utils import now
@@ -259,6 +260,12 @@ class Classification:
             results, best_pipe, best_params, train_sets = Classification.evaluate_model(
                 preprocessed_data, step_data, target_variable, onehot_transformer, multiclass, random_state)
             
+            # save CART tree figure when model is CART
+            if step_data['Model'] == Models.CART:
+                Xtr, ytr = train_sets.values()
+                export_best_cart_png(best_pipe, Xtr, ytr, 
+                filename=f"CART_{target_variable}_{step_data['Model']}_{step_data['Imputation']}_{step_data['Balancing']}_{step_data['Feature Selection']}.png")
+
             meta = {
                 "target": target_variable,
                 "imputation": step_data['Imputation'],
