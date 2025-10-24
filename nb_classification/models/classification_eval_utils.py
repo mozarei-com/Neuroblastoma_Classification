@@ -123,8 +123,8 @@ def _confusion_df(y_true, y_pred, labels):
 def _save_cm_csv(cm_df: pd.DataFrame, stem: str):
     """Save confusion matrix CSV to results and archive."""
     timestamp = now(str_output=True)
-    out_csv = Path(DataDirs.RESULTS) / f"{stem}.csv"
-    out_csv_arch = Path(DataDirs.RESULTS_ARCHIVE) / f"{stem}_{timestamp}.csv"
+    out_csv = Path(DataDirs.RESULTS) / "ConfusionMatrix" / f"{stem}.csv"
+    out_csv_arch = Path(DataDirs.RESULTS_ARCHIVE) / "ConfusionMatrix" / f"{stem}_{timestamp}.csv"
     cm_df.to_csv(out_csv)
     cm_df.to_csv(out_csv_arch)
     return out_csv
@@ -147,7 +147,8 @@ def _save_cm_plot(cm_df: pd.DataFrame, stem: str):
     return out_png
 
 
-def save_confusion_matrices_for_sets(model_pipeline, data_dict, meta: dict):
+def save_confusion_matrices_for_sets(model_pipeline, data_dict, meta: dict, 
+                                     save_plot: bool = True, save_csv: bool = False):
     """Compute and save confusion matrices (CSV + PNG) for train/test sets.
 
     meta expects keys: target, model, imputation, balancing, feature_selection.
@@ -170,15 +171,21 @@ def save_confusion_matrices_for_sets(model_pipeline, data_dict, meta: dict):
         y_pred_tr = model_pipeline.predict(Xtr)
         cm_tr = _confusion_df(ytr, y_pred_tr, labels)
         stem_tr = f"confusion_matrix__{'_'.join(map(str, components))}__train"
-        _save_cm_csv(cm_tr, stem_tr)
-        _save_cm_plot(cm_tr, stem_tr)
+        
+        if save_plot:
+            _save_cm_plot(cm_tr, stem_tr)
+        if save_csv:
+            _save_cm_csv(cm_tr, stem_tr)
 
     if Xte is not None and yte is not None:
         y_pred_te = model_pipeline.predict(Xte)
         cm_te = _confusion_df(yte, y_pred_te, labels)
         stem_te = f"confusion_matrix__{'_'.join(map(str, components))}__test"
-        _save_cm_csv(cm_te, stem_te)
-        _save_cm_plot(cm_te, stem_te)
+
+        if save_plot:
+            _save_cm_plot(cm_te, stem_te)
+        if save_csv:
+            _save_cm_csv(cm_te, stem_te)
 
 
 def _plot_and_save_roc_binary(y_true, scores, stem: str):
